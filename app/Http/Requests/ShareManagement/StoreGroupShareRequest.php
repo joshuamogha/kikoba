@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\ShareManagement;
 
-use App\Models\ShareManagement\MemberShareTransaction;
+use App\Actions\ShareManagement\RecordSharePurchase;
 use App\Support\BillingPeriod;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Carbon;
@@ -64,11 +64,7 @@ class StoreGroupShareRequest extends FormRequest
             $member = $this->route('group')->groupMembers()->find($this->integer('group_member_id'));
             $shares = $this->integer('number_of_shares');
 
-            $held = (int) MemberShareTransaction::query()
-                ->where('group_member_id', $member->id)
-                ->where('transaction_type', 'purchase')
-                ->whereDate('period_start', $period->toDateString())
-                ->sum('number_of_shares');
+            $held = app(RecordSharePurchase::class)->heldIn($member, $period);
 
             $room = $setting->maximum_shares === null ? $shares : max($setting->maximum_shares - $held, 0);
             $inFirstMonth = $held + min($shares, $room);

@@ -25,6 +25,9 @@
                         <BaseInput v-model="form.maximum_members" type="number" min="2" label="Maximum members"
                             :error="errors.maximum_members?.[0]" />
                     </div>
+                    <div class="col-md-6">
+                        <BaseSelect v-model="form.timezone" label="Timezone" :options="timezones" :error="errors.timezone?.[0]" />
+                    </div>
                     <div class="col-md-12">
                         <BaseInput v-model="form.description" label="Description" :error="errors.description?.[0]" />
                     </div>
@@ -53,6 +56,14 @@ export default {
         };
     },
 
+    computed: {
+        timezones() {
+            const zones = new Set([this.group.timezone, "Africa/Dar_es_Salaam", ...Intl.supportedValuesOf("timeZone")].filter(Boolean));
+
+            return [...zones].sort().map((zone) => ({ value: zone, label: zone }));
+        },
+    },
+
     methods: {
         open() {
             this.form = {
@@ -61,6 +72,7 @@ export default {
                 established_date: this.group.established_date ?? "",
                 maximum_members: this.group.maximum_members ?? "",
                 description: this.group.description ?? "",
+                timezone: this.group.timezone,
             };
             this.errors = {};
             this.modal = true;

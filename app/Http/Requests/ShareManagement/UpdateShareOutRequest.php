@@ -2,16 +2,21 @@
 
 namespace App\Http\Requests\ShareManagement;
 
-use Illuminate\Foundation\Http\FormRequest;
+use App\Models\PaymentManagement\FinancialCycle;
 
-class UpdateShareOutRequest extends FormRequest
+class UpdateShareOutRequest extends ShareOutSettingsRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
-    public function authorize(): bool
+    public function cycle(): ?FinancialCycle
     {
-        return $this->user()->can('manageShareOuts', $this->route('group'));
+        return $this->route('share_out')->financialCycle;
+    }
+
+    /**
+     * Without new settings, the draft is recalculated with the ones it has.
+     */
+    public function settings(): ?array
+    {
+        return $this->validated('settings') ?? $this->route('share_out')->settings;
     }
 
     /**
@@ -22,7 +27,8 @@ class UpdateShareOutRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'calculation_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'calculation_date' => ['nullable', 'date', 'before_or_equal:'.$this->route('group')->todayDate()],
+            ...$this->settingsRules(required: false),
         ];
     }
 }

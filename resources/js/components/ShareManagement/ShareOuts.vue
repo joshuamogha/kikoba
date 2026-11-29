@@ -2,10 +2,16 @@
     <div class="card">
         <div class="card-header">
             <div class="row align-items-center g-2">
-                <div class="col-md-8">
+                <div class="col-md-6">
                     <h4 class="mb-0">Share outs</h4>
                 </div>
-                <div class="col-md-4 text-md-end">
+                <div class="col-md-6 d-flex flex-wrap gap-2 justify-content-md-end">
+                    <a :href="`/groups/${groupId}/share-out-payouts`" class="btn btn-outline-secondary">
+                        <i class="bi bi-cash-stack"></i> Payout tracking
+                    </a>
+                    <a v-if="isLeader" :href="`/groups/${groupId}/share-out-template`" class="btn btn-outline-secondary">
+                        <i class="bi bi-sliders"></i> Template
+                    </a>
                     <button v-if="canManage" @click="openModal" class="btn btn-primary">
                         <i class="bi bi-calculator"></i> Calculate share out
                     </button>
@@ -36,7 +42,10 @@
                             <td>{{ shareOut.calculation_date }}</td>
                             <td class="text-end">{{ money(shareOut.totals.distributable) }}</td>
                             <td class="text-end">{{ money(shareOut.amount_paid) }}</td>
-                            <td><StatusBadge :status="shareOut.status" /></td>
+                            <td>
+                                <StatusBadge :status="shareOut.status" />
+                                <StatusBadge v-if="shareOut.status === 'posted'" :status="shareOut.payout_status" class="ms-1" />
+                            </td>
                             <td>
                                 <a :href="shareOut.url" class="btn btn-primary" title="Open">
                                     <i class="bi bi-eye"></i>
@@ -55,7 +64,7 @@
             <Pagination :meta="meta" @change="getShareOuts" />
         </div>
 
-        <MediumModal v-if="modal" @close="modal = false">
+        <LargeModal v-if="modal" @close="modal = false">
             <template v-slot:header>
                 <h4>Calculate share out</h4>
             </template>
@@ -68,24 +77,35 @@
                         :error="errors.financial_cycle_id?.[0]" />
                     <DatePicker v-model="form.calculation_date" label="Calculation date" max-date="today"
                         :error="errors.calculation_date?.[0]" />
-                    <small class="text-muted">
-                        The share out is created as a draft. You can recalculate it until you approve it.
-                    </small>
+                    <p class="small text-muted">
+                        {{ template ? "Filled in from the group's template. Change anything for this cycle." : "This group has no template yet: choose every setting." }}
+                        The share out is created as a draft and nothing is recorded until it is approved.
+                    </p>
+                    <div v-if="errors.settings" class="text-danger small">{{ errors.settings[0] }}</div>
+                    <ShareOutSettingsForm :model-value="settings" :errors="errors" :is-leader="isLeader" />
+                    <div v-if="isLeader" class="form-check">
+                        <input id="save-template" v-model="saveAsTemplate" type="checkbox" class="form-check-input" />
+                        <label class="form-check-label" for="save-template">Save these settings as the group's template</label>
+                    </div>
                 </template>
             </template>
             <template v-slot:footer>
                 <button v-if="cycles.length" @click="store" class="btn btn-primary" :disabled="saving">Calculate</button>
             </template>
-        </MediumModal>
+        </LargeModal>
     </div>
 </template>
 
 <script>
+import ShareOutSettingsForm from "./ShareOutSettingsForm.vue";
+
 export default {
     props: {
         groupId: { type: Number, required: true },
         canManage: { type: Boolean, default: false },
         cycles: { type: Array, default: () => [] },
+        template: { type: Object, default: null },
+        isLeader: { type: Boolean, default: false },
     },
 
     data() {
@@ -97,6 +117,8 @@ export default {
             saving: false,
             errors: {},
             form: { financial_cycle_id: "", calculation_date: "" },
+            settings: {},
+            saveAsTemplate: false,
         };
     },
 
@@ -132,6 +154,8 @@ export default {
         openModal() {
             this.form = { financial_cycle_id: this.cycles[0]?.value ?? "", calculation_date: new Date().toISOString().slice(0, 10) };
             this.errors = {};
+            this.settings = ShareOutSettingsForm.fromSettings(this.template);
+            this.saveAsTemplate = false;
             this.modal = true;
         },
 
@@ -139,7 +163,7 @@ export default {
             this.saving = true;
 
             axios
-                .post(this.base, this.form)
+                .post(this.base, { ...this.form, settings: this.settings, save_as_template: this.saveAsTemplate })
                 .then((response) => {
                     this.$toast.success(response.data.message);
                     window.location.href = response.data.url;

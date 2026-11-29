@@ -278,3 +278,24 @@ function approvedApplication($test, float $amount = 100000, int $months = 3): in
 
     return $id;
 }
+
+/**
+ * A complete set of share out choices for the 2025 test cycle: profit by paid shares, capital and savings returned, loans
+ * deducted in full. Tests override what they are about.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function shareOutSettings(array $overrides = []): array
+{
+    return [
+        'cutoff_date' => '2025-12-31', 'profit_method' => 'paid_shares', 'share_scope' => 'cycle_only',
+        'eligible_statuses' => ['active'], 'minimum_shares' => 0, 'share_valuation' => 'recorded', 'capital_scope' => 'cycle_only',
+        'capital_policy' => 'return_all', 'savings_policy' => 'return', 'include_loan_penalties' => false, 'pool_policy' => 'all',
+        'reserve_policy' => 'none', 'loan_policy' => 'deduct', 'loan_components' => ['penalty', 'interest', 'principal'],
+        'loan_order' => 'oldest_first', 'offset_limit' => 'full', 'rounding' => 'largest_remainder',
+        'preparer_roles' => ['Chairperson', 'Treasurer'], 'approver_roles' => ['Chairperson', 'Treasurer'], 'separate_approver' => false,
+        'allow_partial_payouts' => true,
+        ...$overrides,
+    ];
+}

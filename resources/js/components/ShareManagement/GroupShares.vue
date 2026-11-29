@@ -37,25 +37,35 @@
                         <th>Month</th>
                         <th>Date paid</th>
                         <th>Status</th>
+                        <th v-if="canManage">Action</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr v-for="(item, index) in items" :key="item.id">
                         <td>{{ (meta.from || 1) + index }}</td>
-                        <td>{{ item.transaction_number }}</td>
+                        <td>
+                            {{ item.transaction_number }}
+                            <div v-if="item.type !== 'purchase'" class="small text-danger text-capitalize" :title="item.reason">{{ item.type }}</div>
+                        </td>
                         <td>
                             {{ item.member.name }}
                             <div class="small text-muted">{{ item.member.member_number }}</div>
                         </td>
-                        <td class="text-end">{{ item.shares }}</td>
+                        <td class="text-end">{{ item.type === "purchase" ? "" : "-" }}{{ item.shares }}</td>
                         <td class="text-end">{{ money(item.price_per_share) }}</td>
-                        <td class="text-end">{{ money(item.total_amount) }}</td>
+                        <td class="text-end">{{ item.type === "purchase" ? "" : "-" }}{{ money(item.total_amount) }}</td>
                         <td>{{ item.period }}</td>
                         <td>{{ item.transaction_date }}</td>
                         <td><StatusBadge :status="item.status" /></td>
+                        <td v-if="canManage">
+                            <div v-if="item.remaining_shares > 0 && item.status === 'approved'" class="btn-group">
+                                <button @click="openAdjust(item, 'return')" class="btn btn-secondary" title="Return shares"><i class="bi bi-box-arrow-up"></i></button>
+                                <button @click="openAdjust(item, 'reversal')" class="btn btn-danger" title="Reverse a wrong entry"><i class="bi bi-arrow-counterclockwise"></i></button>
+                            </div>
+                        </td>
                     </tr>
                     <tr v-if="!items.length">
-                        <td colspan="9" class="text-center text-muted py-4">No shares recorded yet.</td>
+                        <td :colspan="canManage ? 10 : 9" class="text-center text-muted py-4">No shares recorded yet.</td>
                     </tr>
                 </tbody>
             </table>
@@ -67,6 +77,33 @@
         <ImportModal v-if="importModal" title="Import member shares" :template-url="`${base}/import/template`" :upload-url="`${base}/import`" :group-id="groupId"
             :columns="importColumns" note="The member is identified by phone number and must already be an active member of this group. Each row is recorded as an approved purchase: shares = amount ÷ the group's current share price, in the month of the transaction date. A member can buy at most the group's maximum shares in a month; the rest of a row moves to the next month. Up to 500 rows per file."
             @close="importModal = false" @imported="load(1)" />
+
+        <MediumModal v-if="adjusting" @close="adjusting = null">
+            <template v-slot:header>
+                <h4>{{ adjustment.type === "return" ? "Return shares" : "Reverse purchase" }} {{ adjusting.transaction_number }}</h4>
+            </template>
+            <template v-slot:body>
+                <p class="small text-muted">
+                    {{ adjusting.member.name }} &middot; {{ adjusting.remaining_shares }} shares left at {{ money(adjusting.price_per_share) }}.
+                    {{ adjustment.type === "return"
+                        ? "The member gets back the price they paid for the shares returned."
+                        : "Use this only for an entry recorded by mistake: all shares left are cancelled and their money is taken out of the group's cash." }}
+                </p>
+                <template v-if="adjustment.type === 'return'">
+                    <BaseInput v-model="adjustment.number_of_shares" type="number" min="1" label="Shares to return" :error="errors.number_of_shares?.[0]" />
+                    <BaseSelect v-model="adjustment.payment_method_id" label="Paid by" :options="paymentMethods" :error="errors.payment_method_id?.[0]" />
+                </template>
+                <DatePicker v-model="adjustment.transaction_date" label="Effective date" :error="errors.transaction_date?.[0]" />
+                <BaseInput v-model="adjustment.reason" label="Reason" :error="errors.reason?.[0]" />
+                <div v-if="errors.type" class="text-danger small">{{ errors.type[0] }}</div>
+                <div v-if="adjustment.type === 'reversal' && errors.number_of_shares" class="text-danger small">{{ errors.number_of_shares[0] }}</div>
+            </template>
+            <template v-slot:footer>
+                <button @click="saveAdjustment" class="btn" :class="adjustment.type === 'return' ? 'btn-primary' : 'btn-danger'" :disabled="saving">
+                    {{ adjustment.type === "return" ? "Return shares" : "Reverse" }}
+                </button>
+            </template>
+        </MediumModal>
 
         <MediumModal v-if="formModal" @close="closeModal">
             <template v-slot:header>
@@ -123,6 +160,10 @@ export default {
             saving: false,
             errors: {},
             form: {},
+            adjusting: null,
+            adjustment: {},
+            paymentMethods: [],
+            today: "",
         };
     },
 
@@ -152,6 +193,8 @@ export default {
                     this.defaultPrice = response.data.meta_options?.price_per_share ?? 0;
                     this.minShares = response.data.meta_options?.minimum_shares ?? 0;
                     this.maxShares = response.data.meta_options?.maximum_shares ?? null;
+                    this.paymentMethods = response.data.meta_options?.payment_methods ?? [];
+                    this.today = response.data.meta_options?.today ?? "";
                 })
                 .catch(this.handleError);
         },
@@ -159,6 +202,33 @@ export default {
         onFilters(filters) {
             this.filters = filters;
             this.load(1);
+        },
+
+        openAdjust(item, type) {
+            this.adjusting = item;
+            this.errors = {};
+            this.adjustment = {
+                type,
+                number_of_shares: item.remaining_shares,
+                payment_method_id: this.paymentMethods[0]?.value ?? "",
+                transaction_date: this.today,
+                reason: "",
+            };
+        },
+
+        saveAdjustment() {
+            this.saving = true;
+            this.errors = {};
+
+            axios
+                .post(`${this.base}/${this.adjusting.id}/adjustments`, this.adjustment)
+                .then((response) => {
+                    this.adjusting = null;
+                    this.$toast.success(response.data.message);
+                    this.load(this.meta.current_page);
+                })
+                .catch(this.handleError)
+                .finally(() => (this.saving = false));
         },
 
         openAddModal() {

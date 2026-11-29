@@ -32,6 +32,7 @@ class UpdateGroupRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:1000'],
             'registration_number' => ['nullable', 'string', 'max:100', Rule::unique('groups', 'registration_number')->ignore($group->id)],
             'established_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'timezone' => ['sometimes', 'required', 'timezone:all'],
             'maximum_members' => ['nullable', 'integer', 'min:'.max(2, $currentMembers), 'max:100000'],
         ];
     }

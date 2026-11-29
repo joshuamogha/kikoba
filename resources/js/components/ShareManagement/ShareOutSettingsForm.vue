@@ -1,0 +1,164 @@
+<template>
+    <div>
+        <div v-for="section in sections" :key="section.title" class="border rounded p-2 mb-3">
+            <h6 class="mb-2">{{ section.title }}</h6>
+            <div class="row">
+                <div v-for="field in section.fields.filter(visible)" :key="field.key" :class="field.wide ? 'col-12' : 'col-md-6'">
+                    <DatePicker v-if="field.type === 'date'" v-model="modelValue[field.key]" :label="field.label" :error="error(field.key)" />
+
+                    <BaseSelect v-else-if="field.type === 'select'" v-model="modelValue[field.key]" :label="field.label" :options="field.options"
+                        :error="error(field.key)" />
+
+                    <div v-else-if="field.type === 'checks'" class="mb-2">
+                        <label class="form-label d-block">{{ field.label }}</label>
+                        <div v-for="option in field.options" :key="option.value" class="form-check form-check-inline">
+                            <input :id="`${field.key}-${option.value}`" v-model="modelValue[field.key]" :value="option.value" type="checkbox" class="form-check-input" />
+                            <label class="form-check-label" :for="`${field.key}-${option.value}`">{{ option.label }}</label>
+                        </div>
+                        <div v-if="error(field.key)" class="text-danger small">{{ error(field.key) }}</div>
+                    </div>
+
+                    <BaseInput v-else v-model="modelValue[field.key]" :type="field.type" :label="field.label" :error="error(field.key)" />
+
+                    <div v-if="effect(field)" class="form-text mt-n1 mb-2">{{ effect(field) }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</template>
+
+<script>
+const yesNo = [{ value: "1", label: "Yes" }, { value: "0", label: "No" }];
+const options = (map) => Object.entries(map).map(([value, label]) => ({ value, label }));
+const roles = ["Chairperson", "Vice Chairperson", "Secretary", "Treasurer"].map((role) => ({ value: role, label: role }));
+const CHECKS = ["eligible_statuses", "loan_components", "preparer_roles", "approver_roles"];
+const BOOLEANS = ["include_loan_penalties", "separate_approver", "allow_partial_payouts"];
+
+export default {
+    // The form object to edit; make it with ShareOutSettingsForm.fromSettings().
+    props: {
+        modelValue: { type: Object, required: true },
+        errors: { type: Object, default: () => ({}) },
+        isLeader: { type: Boolean, default: false },
+        // The group's template has none of the choices that belong to one cycle.
+        templateOnly: { type: Boolean, default: false },
+    },
+
+    // Nothing is chosen in advance: the values come from the group's template or the share out being changed.
+    fromSettings(settings) {
+        const form = { ...(settings ?? {}) };
+
+        CHECKS.forEach((key) => (form[key] = [...(form[key] ?? [])]));
+        BOOLEANS.forEach((key) => (form[key] = form[key] === undefined ? "" : Number(form[key]) ? "1" : "0"));
+
+        return form;
+    },
+
+    computed: {
+        sections() {
+            const cycleOnly = ["cutoff_date", "payout_date", "manual_surplus", "manual_surplus_reason"];
+            const sections = [
+                {
+                    title: "Cycle and cutoff",
+                    fields: [
+                        { key: "cutoff_date", label: "Financial cutoff", type: "date", help: "Shares, money, loans and fines are taken as they stood at the end of this day." },
+                        { key: "payout_date", label: "Planned payout date (optional)", type: "date" },
+                    ],
+                },
+                {
+                    title: "Profit distribution",
+                    fields: [
+                        {
+                            key: "profit_method", label: "Share the profit by", type: "select",
+                            options: options({ paid_shares: "Paid shares", average_monthly_shares: "Average monthly shares", share_days: "Time-weighted shares (share-days)", equal: "Equally among eligible members", none: "No profit distribution" }),
+                            effects: {
+                                paid_shares: "Each member's shares held at the cutoff.",
+                                average_monthly_shares: "Shares bought for the first months of the cycle, divided by that number of months. Later shares are capital only.",
+                                share_days: "Shares multiplied by the days they were held, so earlier money earns more.",
+                                equal: "The same amount to every eligible member, whatever their shares.",
+                                none: "No profit is paid. Capital can still be returned.",
+                            },
+                        },
+                        { key: "averaging_months", label: "Months that count", type: "number", when: (form) => form.profit_method === "average_monthly_shares" },
+                        { key: "grace_days", label: "Grace days for late payment", type: "number", when: (form) => form.profit_method === "average_monthly_shares", help: "Days after the last counted month in which payment for it is still accepted." },
+                        { key: "share_scope", label: "Shares that earn profit", type: "select", options: options({ cycle_only: "Bought in this cycle", carried_forward: "Also carried forward from earlier cycles" }) },
+                        { key: "eligible_statuses", label: "Members who earn profit", type: "checks", options: options({ active: "Active", suspended: "Suspended", exited: "Exited", pending: "Pending" }), help: "Members left out still get their capital." },
+                        { key: "minimum_shares", label: "Minimum qualifying shares", type: "number" },
+                    ],
+                },
+                {
+                    title: "Capital and savings",
+                    fields: [
+                        { key: "share_valuation", label: "Share value", type: "select", options: options({ recorded: "The price paid for each purchase", fixed: "A fixed price" }) },
+                        { key: "fixed_share_price", label: "Fixed price", type: "number", when: (form) => form.share_valuation === "fixed", help: "Purchases made at another price block approval: capital is never revalued." },
+                        { key: "capital_scope", label: "Capital settled", type: "select", options: options({ cycle_only: "Shares of this cycle", all_held: "All shares still held" }) },
+                        {
+                            key: "capital_policy", label: "Share capital", type: "select",
+                            options: options({ return_all: "Return all", carry_forward: "Carry all forward", percentage: "Return a percentage" }),
+                            effects: { return_all: "Members get their capital back.", carry_forward: "Capital stays in the group as shares.", percentage: "Whole shares are returned, rounded down; the rest is carried forward." },
+                        },
+                        { key: "capital_percentage", label: "Percentage returned", type: "number", when: (form) => form.capital_policy === "percentage" },
+                        { key: "savings_policy", label: "Savings of the cycle", type: "select", options: options({ return: "Pay back", keep: "Keep in the group" }) },
+                    ],
+                },
+                {
+                    title: "Profit pool and reserve",
+                    fields: [
+                        { key: "include_loan_penalties", label: "Count loan penalties received as profit", type: "select", options: yesNo },
+                        { key: "reserve_policy", label: "Reserve", type: "select", options: options({ none: "None", fixed: "A fixed amount", percentage: "A percentage" }), help: "Taken from the surplus before the profit pool." },
+                        { key: "reserve_value", label: "Reserve amount or percentage", type: "number", when: (form) => ["fixed", "percentage"].includes(form.reserve_policy) },
+                        { key: "pool_policy", label: "Profit to share", type: "select", options: options({ all: "All that is left", percentage: "A percentage of it", fixed: "A fixed amount" }) },
+                        { key: "pool_value", label: "Pool amount or percentage", type: "number", when: (form) => ["fixed", "percentage"].includes(form.pool_policy) },
+                        { key: "rounding", label: "Cents left over", type: "select", options: options({ largest_remainder: "Give to the largest remainders", retain: "Keep as undistributed" }) },
+                        { key: "manual_surplus", label: "Surplus entered by hand (optional)", type: "number", when: () => this.isLeader, help: "Replaces the surplus worked out from the records, which is still shown next to it." },
+                        { key: "manual_surplus_reason", label: "Why, and which records support it", type: "text", wide: true, when: (form) => this.isLeader && !!form.manual_surplus },
+                    ],
+                },
+                {
+                    title: "Outstanding loans",
+                    fields: [
+                        {
+                            key: "loan_policy", label: "Loans", type: "select",
+                            options: options({ require_repayment: "Repay before payout", deduct: "Deduct from the payout", carry_forward: "Carry forward" }),
+                            effects: { require_repayment: "The entitlement is kept, but cannot be paid while the member owes.", deduct: "Recorded as a repayment on approval.", carry_forward: "Nothing is deducted." },
+                        },
+                        { key: "loan_components", label: "Parts that may be deducted", type: "checks", options: options({ penalty: "Penalty", interest: "Interest", principal: "Principal" }), when: (form) => form.loan_policy === "deduct" },
+                        { key: "loan_order", label: "With several loans", type: "select", options: options({ oldest_first: "Oldest first", largest_first: "Largest first" }), when: (form) => form.loan_policy === "deduct" },
+                        { key: "offset_limit", label: "Most that may be deducted", type: "select", options: options({ full: "The full eligible balance", fixed: "A fixed amount per member", percentage: "A percentage of the entitlement" }), when: (form) => form.loan_policy === "deduct" },
+                        { key: "offset_value", label: "Limit amount or percentage", type: "number", when: (form) => form.loan_policy === "deduct" && ["fixed", "percentage"].includes(form.offset_limit) },
+                    ],
+                },
+                {
+                    title: "Approval and payout",
+                    fields: [
+                        { key: "preparer_roles", label: "Who may prepare", type: "checks", options: roles },
+                        { key: "approver_roles", label: "Who may approve", type: "checks", options: roles },
+                        { key: "separate_approver", label: "Approver must be a different person", type: "select", options: yesNo },
+                        { key: "allow_partial_payouts", label: "Allow part payments", type: "select", options: yesNo },
+                    ],
+                },
+            ];
+
+            return sections
+                .map((section) => ({ ...section, fields: section.fields.filter((field) => !this.templateOnly || !cycleOnly.includes(field.key)) }))
+                .filter((section) => section.fields.length);
+        },
+    },
+
+    methods: {
+        visible(field) {
+            return !field.when || field.when(this.modelValue);
+        },
+
+        effect(field) {
+            return field.effects?.[this.modelValue[field.key]] ?? field.help;
+        },
+
+        error(key) {
+            const name = `settings.${key}`;
+
+            return this.errors[name]?.[0] ?? Object.entries(this.errors).find(([field]) => field.startsWith(`${name}.`))?.[1][0] ?? "";
+        },
+    },
+};
+</script>

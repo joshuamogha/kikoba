@@ -76,6 +76,7 @@ class CashReconciliationController extends Controller
             ['label' => 'Status', 'value' => strtoupper($group->status), 'money' => false],
             $money('Deposits', $figures['deposits']),
             $money('Withdraws', $figures['withdrawals']),
+            $money('Share Refunds (in withdraws)', $figures['share_refunds']),
             $money('Penalties', $figures['penalties']),
             $money('Penalty Paid', $figures['penalties_paid']),
             $money('Social Funds', $figures['social_funds']),

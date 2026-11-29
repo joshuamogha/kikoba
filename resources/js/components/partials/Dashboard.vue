@@ -225,6 +225,7 @@ export default {
             return [
                 { label: "Loans given out", value: parts.loans_given },
                 { label: "Expenses paid", value: parts.expenses },
+                { label: "Share refunds", value: parts.share_refunds },
                 { label: "Dividends paid", value: parts.dividends },
             ];
         },

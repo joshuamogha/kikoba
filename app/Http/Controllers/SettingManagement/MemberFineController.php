@@ -131,10 +131,7 @@ class MemberFineController extends Controller
             ]);
             $payment->update(['payment_number' => sprintf('FP-%d-%06d', now()->year, $payment->id)]);
 
-            $paid = round((float) $memberFine->amount_paid + (float) $payment->amount, 2);
-            $balance = max(0, round((float) $memberFine->amount - $paid, 2));
-
-            $memberFine->update(['amount_paid' => $paid, 'balance' => $balance, 'status' => $balance <= 0 ? 'paid' : 'partial']);
+            $memberFine->applyPayment($payment->amount);
             $record->handle($payment, $request->user());
         });
 

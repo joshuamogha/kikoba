@@ -45,7 +45,8 @@ class MemberShareTransactionListController extends Controller
             fn ($scope, int $userId) => $scope->whereHas('groupMember', fn ($member) => $member->where('user_id', $userId)),
         );
 
-        $totals = $query->clone()->toBase()->reorder()->selectRaw('coalesce(sum(number_of_shares), 0) as shares, coalesce(sum(total_amount), 0) as amount')->first();
+        $totals = $query->clone()->toBase()->reorder()->selectRaw("coalesce(sum(case when status = 'reversed' then 0 when status = 'approved' and transaction_type != 'purchase' then -number_of_shares else number_of_shares end), 0) as shares,
+                coalesce(sum(case when status = 'reversed' then 0 when status = 'approved' and transaction_type != 'purchase' then -total_amount else total_amount end), 0) as amount")->first();
 
         return MemberShareTransactionResource::collection($query->orderByDesc('transaction_date')->orderByDesc('id')->paginate(15)->withQueryString())
             ->additional(['totals' => ['shares' => (int) $totals->shares, 'amount' => (float) $totals->amount]])

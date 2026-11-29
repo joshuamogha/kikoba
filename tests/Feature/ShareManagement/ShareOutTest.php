@@ -95,6 +95,7 @@ function recordCycleActivity(): void
         'description' => 'Hall hire',
         'amount' => 8000,
         'payment_method_id' => $methodId,
+        'status' => 'approved',
         'received_by' => $test->chair->id,
         'approved_by' => $test->chair->id,
     ]));
@@ -110,6 +111,8 @@ function recordCycleActivity(): void
         'amount' => 4000,
         'payee_name' => 'Duka',
         'payment_method_id' => $methodId,
+        'status' => 'paid',
+        'paid_at' => '2025-06-02',
         'requested_by' => $test->chair->id,
         'approved_by' => $test->chair->id,
     ]));
@@ -134,6 +137,7 @@ function calculateShareOut(?User $by = null)
 {
     return test()->actingAs($by ?? test()->treasurer)->postJson(route('groups.share-outs.store', test()->group), [
         'financial_cycle_id' => test()->cycle->id,
+        'settings' => shareOutSettings(),
     ]);
 }
 
@@ -143,6 +147,7 @@ function approvedShareOut(): ShareOut
     calculateShareOut()->assertCreated();
     $shareOut = ShareOut::query()->firstOrFail();
     test()->actingAs(test()->chair)->patchJson(route('groups.share-outs.approve', [test()->group, $shareOut]))->assertOk();
+    test()->patchJson(route('groups.share-outs.post', [test()->group, $shareOut]))->assertOk();
 
     return $shareOut->refresh();
 }
@@ -154,7 +159,7 @@ test('the share out is calculated from approved cycle activity', function () {
 
     $shareOut = ShareOut::query()->firstOrFail();
 
-    expect($shareOut->status)->toBe('draft')
+    expect($shareOut->status)->toBe('previewed')
         ->and($shareOut->share_out_number)->toBe("G{$this->group->id}-SO-2025-01")
         ->and((float) $shareOut->total_savings)->toBe(200000.0)
         ->and((float) $shareOut->total_share_value)->toBe(40000.0)
@@ -183,7 +188,7 @@ test('a cycle of another group cannot be shared out', function () {
     $otherCycle = FinancialCycle::factory()->create(['group_id' => $other->id]);
 
     $this->actingAs($this->chair)
-        ->postJson(route('groups.share-outs.store', $this->group), ['financial_cycle_id' => $otherCycle->id])
+        ->postJson(route('groups.share-outs.store', $this->group), ['financial_cycle_id' => $otherCycle->id, 'settings' => shareOutSettings()])
         ->assertJsonValidationErrors('financial_cycle_id');
 });
 
@@ -199,6 +204,8 @@ test('a draft can be recalculated and deleted but an approved share out is locke
     $shareOut->refresh();
 
     expect($shareOut->status)->toBe('approved')->and($shareOut->approved_by)->toBe($this->chair->id);
+    $this->patchJson(route('groups.share-outs.post', [$this->group, $shareOut]))->assertOk();
+    $shareOut->refresh();
     // The member owed nothing needs no payment.
     expect(MemberShareOut::query()->where('group_member_id', $this->plainMember->id)->value('status'))->toBe('paid');
 
@@ -269,6 +276,9 @@ test('payments need an approved share out and cannot exceed what is owed', funct
 
     $this->actingAs($this->chair)->patchJson(route('groups.share-outs.approve', [$this->group, $shareOut]))->assertOk();
 
+    $pay(1000)->assertUnprocessable();
+    $this->patchJson(route('groups.share-outs.post', [$this->group, $shareOut]))->assertOk();
+
     $pay(61001)->assertUnprocessable()->assertJsonValidationErrors('amount');
     $pay(1000, ['payment_method_id' => DB::table('payment_methods')->where('group_id', '!=', $this->group->id)->value('id') ?? 999999])->assertUnprocessable();
     expect($row->refresh()->amount_paid)->toBe('0.00');
@@ -288,12 +298,12 @@ test('partial and full payments settle the member and complete the share out', f
 
     $pay($this->chairMember, 33000)->assertCreated();
     expect($rowFor($this->chairMember))->status->toBe('paid')->paid_at->not->toBeNull();
-    expect($shareOut->refresh()->status)->toBe('approved');
+    expect($shareOut->refresh()->payout_status)->toBe('partial');
 
     $pay($this->chairMember, 1)->assertUnprocessable();
     $pay($this->treasurerMember, 61000)->assertCreated();
 
-    expect($shareOut->refresh()->status)->toBe('completed')->and($shareOut->completed_at)->not->toBeNull();
+    expect($shareOut->refresh()->payout_status)->toBe('paid')->and($shareOut->completed_at)->not->toBeNull();
     expect($shareOut->memberShareOuts()->first()->shareOutPayments()->first()->payment_number)->toStartWith($shareOut->share_out_number.'-P');
     $pay($this->treasurerMember, 1)->assertUnprocessable();
 });
@@ -302,4 +312,42 @@ test('a member cannot record payments', function () {
     $shareOut = approvedShareOut();
 
     $this->actingAs($this->plain)->postJson(route('groups.share-outs.payments.store', [$this->group, $shareOut]), [])->assertForbidden();
+});
+
+test('income that is not approved and expenses still in draft are left out of the profit', function () {
+    recordCycleActivity();
+    DB::table('group_incomes')->update(['status' => 'pending']);
+    calculateShareOut()->assertCreated();
+
+    expect(ShareOut::query()->sole())->total_other_income->toBe('0.00')->distributable_profit->toBe('0.00');
+
+    DB::table('group_incomes')->update(['status' => 'approved']);
+    DB::table('group_expenses')->update(['status' => 'draft']);
+    $this->putJson(route('groups.share-outs.update', [$this->group, ShareOut::query()->sole()]))->assertOk();
+
+    expect(ShareOut::query()->sole())->total_expenses->toBe('0.00')->distributable_profit->toBe('8000.00');
+});
+
+test('every cent of the profit is given to a member', function () {
+    recordCycleActivity();
+    DB::table('group_incomes')->update(['amount' => 4000.01]);
+    DB::table('group_expenses')->update(['status' => 'draft']);
+
+    calculateShareOut()->assertCreated();
+
+    // Three shares to one: 3,000.0075 and 1,000.0025.
+    expect(MemberShareOut::query()->where('group_member_id', $this->chairMember->id)->value('profit_amount'))->toEqual(3000.01)
+        ->and(MemberShareOut::query()->where('group_member_id', $this->treasurerMember->id)->value('profit_amount'))->toEqual(1000);
+});
+
+test('profit that no member can receive blocks approval', function () {
+    recordCycleActivity();
+    DB::table('member_share_transactions')->delete();
+    DB::table('contribution_items')->delete();
+    calculateShareOut()->assertCreated();
+
+    $this->actingAs($this->chair)
+        ->patchJson(route('groups.share-outs.approve', [$this->group, ShareOut::query()->sole()]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('status');
 });

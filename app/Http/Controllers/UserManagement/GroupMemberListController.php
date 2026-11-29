@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\PaymentManagement\Concerns\ResolvesPaymentGroup;
 use App\Http\Requests\UserManagement\ImportGroupMembersRequest;
 use App\Http\Resources\UserManagement\GroupMemberResource;
+use App\Models\ShareManagement\MemberShareTransaction;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -34,11 +35,11 @@ class GroupMemberListController extends Controller
         $search = trim($request->string('q')->toString());
         $status = $request->string('status')->toString();
 
-        $purchases = fn ($query) => $query->where('transaction_type', 'purchase')->where('status', 'approved');
+        $holdings = fn ($query) => $query->holdings();
 
         $members = $group->groupMembers()
-            ->withSum(['memberShareTransactions as shares_count' => $purchases], 'number_of_shares')
-            ->withSum(['memberShareTransactions as shares_amount' => $purchases], 'total_amount')
+            ->withSum(['memberShareTransactions as shares_count' => $holdings], MemberShareTransaction::signed('number_of_shares'))
+            ->withSum(['memberShareTransactions as shares_amount' => $holdings], MemberShareTransaction::signed('total_amount'))
             ->with(['user:id,email', 'membershipType:id,name'])
             ->when(in_array($status, ['active', 'suspended', 'exited'], true), fn ($query) => $query->where('membership_status', $status))
             ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner

@@ -7,6 +7,7 @@ use App\Models\PaymentManagement\FinePayment;
 use App\Models\UserManagement\Group;
 use App\Models\UserManagement\GroupMember;
 use App\Models\UserManagement\User;
+use App\Support\Money;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -27,6 +28,30 @@ class MemberFine extends Model
             'amount_paid' => 'decimal:2',
             'balance' => 'decimal:2',
         ];
+    }
+
+    /**
+     * Add a payment to what has been paid, and update the balance and status to match.
+     */
+    public function applyPayment(string|float $amount): void
+    {
+        $paid = Money::cents($this->amount_paid) + Money::cents($amount);
+        $balance = max(0, Money::cents($this->amount) - $paid);
+
+        $this->update(['amount_paid' => Money::decimal($paid), 'balance' => Money::decimal($balance), 'status' => $balance === 0 ? 'paid' : 'partial']);
+    }
+
+    /**
+     * Take back a payment that was reversed. A fine waived since then stays waived.
+     */
+    public function reversePayment(string|float $amount): void
+    {
+        $paid = max(0, Money::cents($this->amount_paid) - Money::cents($amount));
+
+        $this->update([
+            'amount_paid' => Money::decimal($paid),
+            ...($this->status === 'waived' ? [] : ['balance' => Money::decimal(Money::cents($this->amount) - $paid), 'status' => $paid === 0 ? 'pending' : 'partial']),
+        ]);
     }
 
     /**

@@ -30,6 +30,11 @@ class ShareOutFactory extends Factory
         ];
     }
 
+    public function posted(): static
+    {
+        return $this->approved()->state(fn () => ['status' => ShareOut::POSTED, 'posted_at' => now()]);
+    }
+
     public function approved(): static
     {
         return $this->state(fn () => [

@@ -124,7 +124,7 @@ class BuildContributionCalendar
     }
 
     /**
-     * Approved share purchases per member and month, keyed by the month paid for.
+     * Approved shares per member and month, net of returns and reversals, keyed by the month paid for.
      *
      * @return array<int, array<string, array{amount: float, quantity: int}>>
      */
@@ -135,14 +135,14 @@ class BuildContributionCalendar
         MemberShareTransaction::query()
             ->where('group_id', $group->id)
             ->where('financial_cycle_id', $cycle->id)
-            ->where('status', 'approved')
-            ->where('transaction_type', 'purchase')
+            ->holdings()
+            ->whereNull('member_share_out_id')
             ->when($onlyMemberId !== null, fn ($query) => $query->where('group_member_id', $onlyMemberId))
             ->each(function (MemberShareTransaction $purchase) use (&$amounts): void {
                 $key = ($purchase->period_start ?? $purchase->transaction_date)->format('Y-m');
 
-                $amounts[$purchase->group_member_id][$key]['amount'] = ($amounts[$purchase->group_member_id][$key]['amount'] ?? 0) + (float) $purchase->total_amount;
-                $amounts[$purchase->group_member_id][$key]['quantity'] = ($amounts[$purchase->group_member_id][$key]['quantity'] ?? 0) + $purchase->number_of_shares;
+                $amounts[$purchase->group_member_id][$key]['amount'] = ($amounts[$purchase->group_member_id][$key]['amount'] ?? 0) + $purchase->sign() * (float) $purchase->total_amount;
+                $amounts[$purchase->group_member_id][$key]['quantity'] = ($amounts[$purchase->group_member_id][$key]['quantity'] ?? 0) + $purchase->sign() * $purchase->number_of_shares;
             });
 
         return $amounts;

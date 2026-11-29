@@ -49,13 +49,13 @@ class BuildMemberStatement
         MemberShareTransaction::query()
             ->where('group_member_id', $member->id)
             ->where('financial_cycle_id', $cycle->id)
-            ->where('status', 'approved')
-            ->where('transaction_type', 'purchase')
+            ->holdings()
+            ->whereNull('member_share_out_id')
             ->each(function (MemberShareTransaction $purchase) use (&$byMonth): void {
                 $key = ($purchase->period_start ?? $purchase->transaction_date)->format('Y-m');
 
-                $byMonth[$key]['shares'] = ($byMonth[$key]['shares'] ?? 0) + $purchase->number_of_shares;
-                $byMonth[$key]['amount'] = ($byMonth[$key]['amount'] ?? 0) + (float) $purchase->total_amount;
+                $byMonth[$key]['shares'] = ($byMonth[$key]['shares'] ?? 0) + $purchase->sign() * $purchase->number_of_shares;
+                $byMonth[$key]['amount'] = ($byMonth[$key]['amount'] ?? 0) + $purchase->sign() * (float) $purchase->total_amount;
             });
 
         $rows = array_map(fn (array $month) => [

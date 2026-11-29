@@ -26,7 +26,7 @@ class FinePaymentResource extends JsonResource
             'member' => ['name' => $this->memberFine->groupMember->name, 'member_number' => $this->memberFine->groupMember->member_number],
             'payment_date' => $this->payment_date->toDateString(),
             'amount' => (float) $this->amount,
-            'payment_method' => $this->paymentMethod->name,
+            'payment_method' => $this->isShareOutOffset() ? 'Share-out deduction' : $this->paymentMethod?->name,
             'external_reference' => $this->external_reference,
             'status' => $this->status,
         ];

@@ -35,7 +35,7 @@
                         <td>{{ item.repayment_number }}</td>
                         <td>{{ item.loan_number }}</td>
                         <td>{{ item.member }}</td>
-                        <td class="text-end">{{ money(item.amount) }}<div class="small text-muted">{{ item.payment_method }}</div></td>
+                        <td class="text-end">{{ money(item.amount) }}<div class="small text-muted">{{ item.is_share_out_offset ? "Share-out deduction" : item.payment_method }}</div></td>
                         <td class="small">
                             <div v-if="item.status === 'approved'">Principal {{ money(item.principal_amount) }}</div>
                             <div v-if="item.status === 'approved'">Interest {{ money(item.interest_amount) }}</div>
@@ -46,8 +46,8 @@
                         <td v-if="canManage">
                             <div class="btn-group">
                                 <button v-if="item.status === 'pending'" @click="approve(item)" class="btn btn-success" title="Approve"><i class="bi bi-check-lg"></i></button>
-                                <button @click="openEdit(item)" class="btn btn-secondary" title="Edit"><i class="bi bi-pencil"></i></button>
-                                <button @click="deleting = item" class="btn btn-danger" title="Delete"><i class="bi bi-trash"></i></button>
+                                <button v-if="!item.is_share_out_offset" @click="openEdit(item)" class="btn btn-secondary" title="Edit"><i class="bi bi-pencil"></i></button>
+                                <button v-if="!item.is_share_out_offset" @click="deleting = item" class="btn btn-danger" title="Delete"><i class="bi bi-trash"></i></button>
                             </div>
                         </td>
                     </tr>

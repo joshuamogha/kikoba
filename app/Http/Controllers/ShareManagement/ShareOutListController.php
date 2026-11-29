@@ -33,7 +33,7 @@ class ShareOutListController extends Controller
             ->withCount('memberShareOuts')
             ->withSum('memberShareOuts as member_share_outs_sum_amount_paid', 'amount_paid')
             ->when($request->integer('group_id'), fn ($shareOuts, $groupId) => $shareOuts->where('group_id', $groupId))
-            ->when(in_array($status, ['draft', 'approved', 'completed'], true), fn ($shareOuts) => $shareOuts->where('status', $status))
+            ->when(in_array($status, ['draft', 'previewed', 'approved', 'posted', 'reversed'], true), fn ($shareOuts) => $shareOuts->where('status', $status))
             ->when($search !== '', fn ($shareOuts) => $shareOuts->where(fn ($inner) => $inner
                 ->where('share_out_number', 'like', "%{$search}%")
                 ->orWhereHas('financialCycle', fn ($cycle) => $cycle->where('name', 'like', "%{$search}%"))));

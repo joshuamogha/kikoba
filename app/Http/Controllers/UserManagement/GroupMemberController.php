@@ -8,6 +8,7 @@ use App\Http\Requests\UserManagement\StoreGroupMemberRequest;
 use App\Http\Requests\UserManagement\UpdateGroupMemberRequest;
 use App\Http\Requests\UserManagement\UpdateGroupMemberStatusRequest;
 use App\Http\Resources\UserManagement\GroupMemberResource;
+use App\Models\ShareManagement\MemberShareTransaction;
 use App\Models\UserManagement\Group;
 use App\Models\UserManagement\GroupMember;
 use App\Models\UserManagement\GroupRole;
@@ -43,11 +44,11 @@ class GroupMemberController extends Controller
         $search = trim($request->string('q')->toString());
         $status = $request->string('status')->toString();
 
-        $purchases = fn ($query) => $query->where('transaction_type', 'purchase')->where('status', 'approved');
+        $holdings = fn ($query) => $query->holdings();
 
         $members = $group->groupMembers()
-            ->withSum(['memberShareTransactions as shares_count' => $purchases], 'number_of_shares')
-            ->withSum(['memberShareTransactions as shares_amount' => $purchases], 'total_amount')
+            ->withSum(['memberShareTransactions as shares_count' => $holdings], MemberShareTransaction::signed('number_of_shares'))
+            ->withSum(['memberShareTransactions as shares_amount' => $holdings], MemberShareTransaction::signed('total_amount'))
             ->with([
                 'user:id,email',
                 'membershipType:id,name',

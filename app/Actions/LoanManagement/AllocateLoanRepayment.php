@@ -25,7 +25,8 @@ class AllocateLoanRepayment
 
             $paid = ['penalty' => 0.0, 'interest' => 0.0, 'principal' => 0.0];
 
-            foreach (['penalty', 'interest', 'principal'] as $part) {
+            // A share out deduction may be limited to some parts of the loan.
+            foreach (array_intersect(['penalty', 'interest', 'principal'], $repayment->components ?? ['penalty', 'interest', 'principal']) as $part) {
                 $owed = round((float) $installment->{"{$part}_due"} - (float) $installment->{"{$part}_paid"}, 2);
                 $paid[$part] = min($owed, $remaining);
                 $remaining = round($remaining - $paid[$part], 2);

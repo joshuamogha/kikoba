@@ -6,6 +6,7 @@
 
   <share-out-detail
     :group-id="{{ $group->id }}"
+    :is-leader="{{ $isLeader ? 'true' : 'false' }}"
     :share-out-id="{{ $shareOut->id }}"
     :can-manage="{{ $canManage ? 'true' : 'false' }}"
     :payment-methods="{{ Js::from($paymentMethods) }}"

@@ -10,6 +10,7 @@ use App\Http\Resources\PaymentManagement\ContributionResource;
 use App\Http\Resources\PaymentManagement\PaymentTransactionResource;
 use App\Http\Resources\SettingManagement\MemberFineResource;
 use App\Http\Resources\ShareManagement\MemberShareTransactionResource;
+use App\Models\ShareManagement\MemberShareTransaction;
 use App\Models\UserManagement\GroupMember;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -100,12 +101,12 @@ class GroupMemberProfileController extends Controller
      */
     private function summary(GroupMember $member): array
     {
-        $purchases = $member->memberShareTransactions()->where('transaction_type', 'purchase');
+        $holdings = $member->memberShareTransactions()->holdings();
 
         return [
             'contributions_total' => (float) $member->contributions()->where('status', 'approved')->sum('total_amount'),
-            'shares_count' => (int) $purchases->clone()->sum('number_of_shares'),
-            'shares_amount' => (float) $purchases->clone()->sum('total_amount'),
+            'shares_count' => (int) $holdings->clone()->sum(MemberShareTransaction::signed('number_of_shares')),
+            'shares_amount' => (float) $holdings->clone()->sum(MemberShareTransaction::signed('total_amount')),
             'loans_count' => $member->loans()->count(),
             'loans_outstanding' => (float) $member->loans()->whereIn('status', ['active', 'overdue'])->sum('outstanding_balance'),
             'fines_balance' => (float) $member->memberFines()->whereIn('status', ['pending', 'partial'])->sum('balance'),

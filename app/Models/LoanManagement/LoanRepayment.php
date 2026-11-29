@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
-#[Fillable(['loan_id', 'group_member_id', 'repayment_number', 'payment_date', 'amount', 'principal_amount', 'interest_amount', 'penalty_amount', 'payment_method_id', 'external_reference', 'status', 'received_by', 'approved_by', 'approved_at'])]
+#[Fillable(['loan_id', 'group_member_id', 'member_share_out_id', 'repayment_number', 'payment_date', 'amount', 'principal_amount', 'interest_amount', 'penalty_amount', 'components', 'payment_method_id', 'external_reference', 'status', 'received_by', 'approved_by', 'approved_at'])]
 class LoanRepayment extends Model
 {
     /**
@@ -24,9 +24,18 @@ class LoanRepayment extends Model
             'principal_amount' => 'decimal:2',
             'interest_amount' => 'decimal:2',
             'penalty_amount' => 'decimal:2',
+            'components' => 'array',
             'payment_date' => 'date',
             'approved_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Whether the repayment was deducted from a share out: no money was received for it.
+     */
+    public function isShareOutOffset(): bool
+    {
+        return $this->member_share_out_id !== null;
     }
 
     /**

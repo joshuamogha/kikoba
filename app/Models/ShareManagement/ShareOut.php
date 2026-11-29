@@ -11,18 +11,41 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
-#[Fillable(['group_id', 'financial_cycle_id', 'share_out_number', 'calculation_date', 'total_savings', 'total_share_value', 'total_interest_income', 'total_other_income', 'total_fine_income', 'total_expenses', 'distributable_profit', 'total_distributable', 'status', 'calculated_by', 'approved_by', 'approved_at', 'completed_at'])]
+#[Fillable(['group_id', 'financial_cycle_id', 'share_out_number', 'calculation_date', 'settings', 'cutoff_date', 'payout_date', 'computed_surplus', 'reserve_amount', 'undistributed_profit', 'total_capital_carried', 'blockers', 'fingerprint', 'total_savings', 'total_share_value', 'total_interest_income', 'total_other_income', 'total_fine_income', 'total_expenses', 'distributable_profit', 'total_distributable', 'status', 'calculated_by', 'approved_by', 'approved_at', 'completed_at', 'payout_status', 'posted_by', 'posted_at', 'approved_snapshot', 'discrepancies', 'reversed_by', 'reversed_at', 'reversal_reason'])]
 class ShareOut extends Model
 {
+    /**
+     * @var array<string, string>
+     */
+    protected $attributes = [
+        'payout_status' => 'unpaid',
+    ];
+
     /** @use HasFactory<ShareOutFactory> */
     use HasFactory;
 
+    /** Not calculated, or the preview went out of date. */
     public const DRAFT = 'draft';
 
+    /** Calculated from the records as they are. */
+    public const PREVIEWED = 'previewed';
+
+    /** Figures frozen; nothing recorded in the ledgers yet. */
     public const APPROVED = 'approved';
 
-    public const COMPLETED = 'completed';
+    /** Share returns and deductions recorded; members can be paid. */
+    public const POSTED = 'posted';
+
+    /** A posted share out that was undone; kept for the record. */
+    public const REVERSED = 'reversed';
+
+    public const UNPAID = 'unpaid';
+
+    public const PARTIAL = 'partial';
+
+    public const PAID = 'paid';
 
     /**
      * Get the attributes that should be cast.
@@ -33,7 +56,19 @@ class ShareOut extends Model
     {
         return [
             'calculation_date' => 'date',
+            'settings' => 'array',
+            'blockers' => 'array',
+            'cutoff_date' => 'date',
+            'payout_date' => 'date',
+            'computed_surplus' => 'decimal:2',
+            'reserve_amount' => 'decimal:2',
+            'undistributed_profit' => 'decimal:2',
+            'total_capital_carried' => 'decimal:2',
             'approved_at' => 'datetime',
+            'posted_at' => 'datetime',
+            'reversed_at' => 'datetime',
+            'approved_snapshot' => 'array',
+            'discrepancies' => 'array',
             'completed_at' => 'datetime',
             'total_savings' => 'decimal:2',
             'total_share_value' => 'decimal:2',
@@ -79,6 +114,30 @@ class ShareOut extends Model
     }
 
     /**
+     * @return BelongsTo<User, $this>
+     */
+    public function poster(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'posted_by');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function reverser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reversed_by');
+    }
+
+    /**
+     * @return HasManyThrough<ShareOutPayment, MemberShareOut, $this>
+     */
+    public function shareOutPayments(): HasManyThrough
+    {
+        return $this->hasManyThrough(ShareOutPayment::class, MemberShareOut::class);
+    }
+
+    /**
      * @return HasMany<MemberShareOut, $this>
      */
     public function memberShareOuts(): HasMany
@@ -87,12 +146,41 @@ class ShareOut extends Model
     }
 
     /**
-     * Mark the share out completed once every member row is paid.
+     * @return HasMany<ShareOutEvent, $this>
      */
-    public function completeWhenAllPaid(): void
+    public function events(): HasMany
     {
-        if ($this->status === self::APPROVED && ! $this->memberShareOuts()->where('status', '!=', MemberShareOut::PAID)->exists()) {
-            $this->update(['status' => self::COMPLETED, 'completed_at' => now()]);
+        return $this->hasMany(ShareOutEvent::class);
+    }
+
+    /**
+     * Whether it can still be recalculated or deleted.
+     */
+    public function isOpen(): bool
+    {
+        return in_array($this->status, [self::DRAFT, self::PREVIEWED], true);
+    }
+
+    public function record(string $action, User $user, ?string $note = null): void
+    {
+        $this->events()->create(['user_id' => $user->id, 'action' => $action, 'note' => $note]);
+    }
+
+    /**
+     * Track how far a posted share out has been paid.
+     */
+    public function refreshPayoutStatus(): void
+    {
+        if ($this->status !== self::POSTED) {
+            return;
         }
+
+        $status = match (true) {
+            ! $this->memberShareOuts()->where('status', '!=', MemberShareOut::PAID)->exists() => self::PAID,
+            $this->memberShareOuts()->where('amount_paid', '>', 0)->exists() => self::PARTIAL,
+            default => self::UNPAID,
+        };
+
+        $this->update(['payout_status' => $status, 'completed_at' => $status === self::PAID ? ($this->completed_at ?? now()) : null]);
     }
 }

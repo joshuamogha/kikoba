@@ -20,7 +20,7 @@ class BuildLoanRepaymentExport
             'member' => ['label' => 'Member', 'amount' => false, 'value' => fn (LoanRepayment $row) => $row->groupMember->name],
             'member_number' => ['label' => 'Member number', 'amount' => false, 'value' => fn (LoanRepayment $row) => $row->groupMember->member_number],
             'payment_date' => ['label' => 'Date paid', 'amount' => false, 'value' => fn (LoanRepayment $row) => $row->payment_date->toDateString()],
-            'payment_method' => ['label' => 'Payment method', 'amount' => false, 'value' => fn (LoanRepayment $row) => $row->paymentMethod?->name],
+            'payment_method' => ['label' => 'Payment method', 'amount' => false, 'value' => fn (LoanRepayment $row) => $row->isShareOutOffset() ? 'Share-out deduction' : $row->paymentMethod?->name],
             'external_reference' => ['label' => 'Reference', 'amount' => false, 'value' => fn (LoanRepayment $row) => $row->external_reference],
             'amount' => ['label' => 'Amount', 'amount' => true, 'value' => fn (LoanRepayment $row) => (float) $row->amount],
             'principal_amount' => ['label' => 'Principal', 'amount' => true, 'value' => fn (LoanRepayment $row) => (float) $row->principal_amount],

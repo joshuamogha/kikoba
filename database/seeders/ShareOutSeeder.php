@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Actions\ShareManagement\CalculateShareOut;
+use App\Actions\ShareManagement\ShareOutSettings;
 use App\Models\PaymentManagement\FinancialCycle;
 use App\Models\ShareManagement\MemberShareOut;
 use App\Models\ShareManagement\ShareOut;
@@ -33,12 +34,18 @@ class ShareOutSeeder extends Seeder
             $shareOut = app(CalculateShareOut::class)->handle(
                 $cycle,
                 User::query()->findOrFail($this->leaderUserId($group->id, 'Treasurer')),
+                $this->settings($cycle),
                 '2025-12-20',
             );
 
+            // Seeded as an older share out: it paid everything without recording returns or deductions.
             $shareOut->update([
+                'settings' => null,
                 'share_out_number' => sprintf('%s-SO-2025-001', $code),
-                'status' => ShareOut::COMPLETED,
+                'status' => ShareOut::POSTED,
+                'payout_status' => ShareOut::PAID,
+                'posted_by' => $chairId,
+                'posted_at' => '2025-12-22 14:00:00',
                 'approved_by' => $chairId,
                 'approved_at' => '2025-12-22 14:00:00',
                 'completed_at' => '2025-12-28 16:00:00',
@@ -71,5 +78,23 @@ class ShareOutSeeder extends Seeder
                 ]));
             }
         }
+    }
+
+    /**
+     * The choices behind the demo share out: capital and savings returned, profit by shares held.
+     *
+     * @return array<string, mixed>
+     */
+    private function settings(FinancialCycle $cycle): array
+    {
+        return [
+            'cutoff_date' => $cycle->end_date->toDateString(), 'profit_method' => 'paid_shares', 'share_scope' => 'cycle_only',
+            'eligible_statuses' => ['active'], 'minimum_shares' => 0, 'share_valuation' => 'recorded', 'capital_scope' => 'cycle_only',
+            'capital_policy' => 'return_all', 'savings_policy' => 'return', 'include_loan_penalties' => false, 'pool_policy' => 'all',
+            'reserve_policy' => 'none', 'loan_policy' => 'deduct', 'loan_components' => ['penalty', 'interest', 'principal'],
+            'loan_order' => 'oldest_first', 'offset_limit' => 'full', 'rounding' => 'largest_remainder',
+            'preparer_roles' => ShareOutSettings::ROLES, 'approver_roles' => ShareOutSettings::ROLES, 'separate_approver' => false,
+            'allow_partial_payouts' => true,
+        ];
     }
 }

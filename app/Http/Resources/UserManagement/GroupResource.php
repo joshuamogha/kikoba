@@ -26,6 +26,7 @@ class GroupResource extends JsonResource
             'registration_number' => $this->registration_number,
             'established_date' => $this->established_date,
             'currency' => $this->currency,
+            'timezone' => $this->timezone,
             'maximum_members' => $this->maximum_members,
             'group_type' => $this->whenLoaded('groupType', fn () => [
                 'id' => $this->groupType->id,

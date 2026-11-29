@@ -121,7 +121,17 @@ class FinancialCycle extends Model
      */
     public function shareOut(): HasOne
     {
-        return $this->hasOne(ShareOut::class);
+        return $this->hasOne(ShareOut::class)->where('status', '!=', ShareOut::REVERSED);
+    }
+
+    /**
+     * Every share out of the cycle, including reversed ones.
+     *
+     * @return HasMany<ShareOut, $this>
+     */
+    public function shareOuts(): HasMany
+    {
+        return $this->hasMany(ShareOut::class);
     }
 
     /**

@@ -29,6 +29,7 @@ class StoreGroupRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:1000'],
             'registration_number' => ['nullable', 'string', 'max:100', 'unique:groups,registration_number'],
             'established_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'timezone' => ['sometimes', 'required', 'timezone:all'],
             'maximum_members' => ['nullable', 'integer', 'min:2', 'max:100000'],
         ];
     }

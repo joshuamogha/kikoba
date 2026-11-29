@@ -26,6 +26,7 @@ use App\Models\SettingManagement\MembershipType;
 use App\Models\SettingManagement\PenaltyType;
 use App\Models\ShareManagement\MemberShareTransaction;
 use App\Models\ShareManagement\ShareOut;
+use App\Models\ShareManagement\ShareOutConfiguration;
 use Database\Factories\UserManagement\GroupFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -36,11 +37,34 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
-#[Fillable(['group_type_id', 'name', 'description', 'registration_number', 'established_date', 'currency', 'maximum_members', 'status', 'created_by'])]
+#[Fillable(['group_type_id', 'name', 'description', 'registration_number', 'established_date', 'currency', 'timezone', 'maximum_members', 'status', 'created_by'])]
 class Group extends Model
 {
     /** @use HasFactory<GroupFactory> */
     use HasFactory;
+
+    /**
+     * @var array<string, string>
+     */
+    protected $attributes = [
+        'timezone' => 'Africa/Dar_es_Salaam',
+    ];
+
+    /**
+     * @return HasOne<ShareOutConfiguration, $this>
+     */
+    public function shareOutConfiguration(): HasOne
+    {
+        return $this->hasOne(ShareOutConfiguration::class);
+    }
+
+    /**
+     * Today's date (Y-m-d) where the group is.
+     */
+    public function todayDate(): string
+    {
+        return now($this->timezone)->toDateString();
+    }
 
     /**
      * Next free member number, e.g. KND-013. Reuses the prefix of existing numbers, otherwise the group name's letters.

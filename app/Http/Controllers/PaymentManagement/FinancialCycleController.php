@@ -104,7 +104,7 @@ class FinancialCycleController extends Controller
             + $financialCycle->groupIncomes()->count()
             + $financialCycle->groupExpenses()->count()
             + $financialCycle->memberShareTransactions()->count()
-            + $financialCycle->shareOut()->count();
+            + $financialCycle->shareOuts()->count();
 
         if ($records > 0) {
             return $this->failure("This cycle has {$records} record(s) (contributions, shares, loans, ...), so it cannot be deleted. Close it instead.");

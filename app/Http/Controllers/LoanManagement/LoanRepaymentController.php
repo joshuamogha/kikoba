@@ -30,6 +30,8 @@ class LoanRepaymentController extends Controller
 
     private const RELATIONS = ['loan', 'groupMember', 'paymentMethod'];
 
+    private const OFFSET_MESSAGE = 'This repayment was deducted from a share out, so it cannot be changed or deleted.';
+
     /**
      * Show the page, or the group's repayments as JSON: everyone's for leaders and the Treasurer, otherwise the viewer's own.
      */
@@ -150,6 +152,10 @@ class LoanRepaymentController extends Controller
      */
     public function update(UpdateLoanRepaymentRequest $request, LoanRepayment $loanRepayment, RebuildLoanPayments $rebuild): JsonResponse
     {
+        if ($loanRepayment->isShareOutOffset()) {
+            return $this->failure(self::OFFSET_MESSAGE);
+        }
+
         DB::transaction(function () use ($request, $loanRepayment, $rebuild): void {
             $loanRepayment->update($request->safe()->only(['payment_method_id', 'payment_date', 'amount', 'external_reference']));
 
@@ -174,6 +180,10 @@ class LoanRepaymentController extends Controller
     public function destroy(LoanRepayment $loanRepayment, RebuildLoanPayments $rebuild): JsonResponse
     {
         Gate::authorize('manageLoans', $loanRepayment->loan->group);
+
+        if ($loanRepayment->isShareOutOffset()) {
+            return $this->failure(self::OFFSET_MESSAGE);
+        }
 
         DB::transaction(function () use ($loanRepayment, $rebuild): void {
             $loan = $loanRepayment->loan;

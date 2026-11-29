@@ -2,17 +2,14 @@
 
 namespace App\Http\Requests\ShareManagement;
 
-use Illuminate\Foundation\Http\FormRequest;
+use App\Models\PaymentManagement\FinancialCycle;
 use Illuminate\Validation\Rule;
 
-class StoreShareOutRequest extends FormRequest
+class StoreShareOutRequest extends ShareOutSettingsRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
-    public function authorize(): bool
+    public function cycle(): ?FinancialCycle
     {
-        return $this->user()->can('manageShareOuts', $this->route('group'));
+        return $this->route('group')->financialCycles()->find($this->integer('financial_cycle_id'));
     }
 
     /**
@@ -24,7 +21,8 @@ class StoreShareOutRequest extends FormRequest
     {
         return [
             'financial_cycle_id' => ['required', 'integer', Rule::exists('financial_cycles', 'id')->where('group_id', $this->route('group')->id)],
-            'calculation_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'calculation_date' => ['nullable', 'date', 'before_or_equal:'.$this->route('group')->todayDate()],
+            ...$this->settingsRules(required: true),
         ];
     }
 }

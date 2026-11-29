@@ -10,7 +10,7 @@
         <div class="card-header d-flex justify-content-between align-items-center">
           <h3 class="card-title mb-0">{{ $group->name }}</h3>
           @can('update', $group)
-            <group-editor class="ms-auto" :group="{{ Js::from($group->only(['id', 'name', 'description', 'registration_number', 'established_date', 'maximum_members'])) }}"></group-editor>
+            <group-editor class="ms-auto" :group="{{ Js::from($group->only(['id', 'name', 'description', 'registration_number', 'established_date', 'maximum_members', 'timezone'])) }}"></group-editor>
           @endcan
         </div>
         <div class="card-body">

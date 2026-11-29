@@ -39,13 +39,15 @@ class GroupShareController extends Controller
 
         $query = $group->memberShareTransactions()
             ->with(['group:id,name', 'financialCycle:id,name', 'groupMember'])
+            ->withSum('adjustments as adjusted_shares', 'number_of_shares')
             ->when(! $canManage, fn ($rows) => $rows->whereHas('groupMember', fn ($member) => $member->where('user_id', $user->id)))
             ->when($memberId > 0, fn ($rows) => $rows->where('group_member_id', $memberId))
             ->when($month !== null, fn ($rows) => $rows->whereRaw('coalesce(period_start, transaction_date) between ? and ?', [$month[0], $month[1]]))
             ->orderByDesc('transaction_date')
             ->orderByDesc('id');
 
-        $totals = $query->clone()->toBase()->reorder()->selectRaw('coalesce(sum(number_of_shares), 0) as shares, coalesce(sum(total_amount), 0) as amount')->first();
+        $totals = $query->clone()->toBase()->reorder()->selectRaw("coalesce(sum(case when status = 'reversed' then 0 when status = 'approved' and transaction_type != 'purchase' then -number_of_shares else number_of_shares end), 0) as shares,
+                coalesce(sum(case when status = 'reversed' then 0 when status = 'approved' and transaction_type != 'purchase' then -total_amount else total_amount end), 0) as amount")->first();
 
         return MemberShareTransactionResource::collection($query->paginate(15)->withQueryString())
             ->additional([
@@ -55,6 +57,9 @@ class GroupShareController extends Controller
                     'price_per_share' => (float) $group->ensureGroupSetting()->share_price,
                     'minimum_shares' => $group->ensureGroupSetting()->minimum_shares,
                     'maximum_shares' => $group->ensureGroupSetting()->maximum_shares,
+                    'today' => $group->todayDate(),
+                    'payment_methods' => $group->paymentMethods()->where('is_active', true)->orderBy('display_order')->get(['id', 'name'])
+                        ->map(fn ($method) => ['value' => $method->id, 'label' => $method->name])->all(),
                     'members' => $group->groupMembers()->where('membership_status', 'active')->orderBy('name')->get(['id', 'name', 'member_number'])
                         ->map(fn ($member) => ['value' => $member->id, 'label' => "{$member->name} ({$member->member_number})"])->all(),
                 ] : null,

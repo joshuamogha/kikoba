@@ -254,12 +254,13 @@ class RecordSharePurchase
         return collect($records)->map(fn (MemberShareTransaction $record) => $record->number_of_shares.' in '.$record->period_start->format('F Y'))->implode(', ');
     }
 
-    private function heldIn(GroupMember $member, Carbon $period): int
+    public function heldIn(GroupMember $member, Carbon $period): int
     {
         return (int) MemberShareTransaction::query()
             ->where('group_member_id', $member->id)
-            ->where('transaction_type', 'purchase')
+            ->holdings()
+            ->whereNull('member_share_out_id')
             ->whereDate('period_start', $period->toDateString())
-            ->sum('number_of_shares');
+            ->sum(MemberShareTransaction::signed('number_of_shares'));
     }
 }

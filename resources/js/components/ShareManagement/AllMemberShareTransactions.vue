@@ -42,12 +42,12 @@
                     <tbody>
                         <tr v-for="(item, index) in items" :key="item.id">
                             <td>{{ (meta.from || 1) + index }}</td>
-                            <td>{{ item.transaction_number }}</td>
+                            <td>{{ item.transaction_number }}<div v-if="item.type !== 'purchase'" class="small text-danger text-capitalize">{{ item.type }}</div></td>
                             <td>{{ item.transaction_date }}</td>
                             <td>{{ item.member.name }}<div class="small text-muted">{{ item.member.member_number }}</div></td>
                             <td>{{ item.group.name }}<div class="small text-muted">{{ item.cycle }}</div></td>
-                            <td class="text-end">{{ item.shares }} <small class="text-muted">&times; {{ money(item.price_per_share) }}</small></td>
-                            <td class="text-end">{{ money(item.total_amount) }}</td>
+                            <td class="text-end">{{ item.type === "purchase" ? "" : "-" }}{{ item.shares }} <small class="text-muted">&times; {{ money(item.price_per_share) }}</small></td>
+                            <td class="text-end">{{ item.type === "purchase" ? "" : "-" }}{{ money(item.total_amount) }}</td>
                             <td><StatusBadge :status="item.status" /></td>
                         </tr>
                         <tr v-if="!items.length">

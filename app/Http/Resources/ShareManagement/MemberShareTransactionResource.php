@@ -23,6 +23,12 @@ class MemberShareTransactionResource extends JsonResource
             'transaction_number' => $this->transaction_number,
             'type' => $this->transaction_type,
             'shares' => $this->number_of_shares,
+            // Only where the returns and reversals were counted: how many shares of a purchase can still be taken off.
+            'remaining_shares' => $this->when(
+                array_key_exists('adjusted_shares', $this->resource->getAttributes()),
+                fn () => $this->transaction_type === MemberShareTransaction::PURCHASE ? $this->number_of_shares - (int) $this->adjusted_shares : 0,
+            ),
+            'reason' => $this->reason,
             'price_per_share' => (float) $this->price_per_share,
             'total_amount' => (float) $this->total_amount,
             'transaction_date' => $this->transaction_date->toDateString(),

@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
-#[Fillable(['member_fine_id', 'payment_number', 'payment_date', 'amount', 'payment_method_id', 'external_reference', 'status', 'received_by'])]
+#[Fillable(['member_fine_id', 'member_share_out_id', 'payment_number', 'payment_date', 'amount', 'payment_method_id', 'external_reference', 'status', 'received_by'])]
 class FinePayment extends Model
 {
     /**
@@ -21,6 +21,14 @@ class FinePayment extends Model
             'payment_date' => 'date',
             'amount' => 'decimal:2',
         ];
+    }
+
+    /**
+     * Whether the payment was deducted from a share out: no money was received for it.
+     */
+    public function isShareOutOffset(): bool
+    {
+        return $this->member_share_out_id !== null;
     }
 
     /**

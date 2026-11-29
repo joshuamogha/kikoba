@@ -173,13 +173,14 @@ class BuildDashboard
 
         $in = [
             $this->monthly($group->contributions()->where('status', 'approved'), 'contribution_date', 'total_amount', $from, $to),
-            $this->monthly(LoanRepayment::query()->whereHas('loan', fn ($loan) => $loan->where('group_id', $group->id))->where('status', 'approved'), 'payment_date', 'amount', $from, $to),
-            $this->monthly(FinePayment::query()->whereHas('memberFine', fn ($fine) => $fine->where('group_id', $group->id))->where('status', 'approved'), 'payment_date', 'amount', $from, $to),
+            $this->monthly(LoanRepayment::query()->whereHas('loan', fn ($loan) => $loan->where('group_id', $group->id))->where('status', 'approved')->whereNull('member_share_out_id'), 'payment_date', 'amount', $from, $to),
+            $this->monthly(FinePayment::query()->whereHas('memberFine', fn ($fine) => $fine->where('group_id', $group->id))->where('status', 'approved')->whereNull('member_share_out_id'), 'payment_date', 'amount', $from, $to),
             $this->monthly($group->groupIncomes()->where('status', 'approved'), 'income_date', 'amount', $from, $to),
             $this->monthly($group->memberShareTransactions()->where('transaction_type', 'purchase')->where('status', 'approved')->whereNull('contribution_id'), 'transaction_date', 'total_amount', $from, $to),
         ];
         $out = [
             $this->monthly($group->loans(), 'disbursement_date', 'principal_amount', $from, $to),
+            $this->monthly($group->memberShareTransactions()->whereIn('transaction_type', ['return', 'reversal'])->where('status', 'approved')->whereNull('member_share_out_id'), 'transaction_date', 'total_amount', $from, $to),
             $this->monthly($group->groupExpenses()->where('status', 'paid'), 'paid_at', 'amount', $from, $to),
             $this->monthly(ShareOutPayment::query()->whereHas('memberShareOut.shareOut', fn ($shareOut) => $shareOut->where('group_id', $group->id))->where('status', ShareOutPayment::PAID), 'payment_date', 'amount', $from, $to),
         ];

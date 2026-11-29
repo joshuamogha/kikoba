@@ -18,8 +18,10 @@
                     <select v-model="status" @change="load(1)" class="form-select">
                         <option value="">All statuses</option>
                         <option value="draft">Draft</option>
+                        <option value="previewed">Previewed</option>
                         <option value="approved">Approved</option>
-                        <option value="completed">Completed</option>
+                        <option value="posted">Posted</option>
+                        <option value="reversed">Reversed</option>
                     </select>
                 </div>
             </div>
@@ -49,7 +51,10 @@
                             <td>{{ item.calculation_date }}</td>
                             <td class="text-end">{{ money(item.totals.distributable) }}</td>
                             <td class="text-end">{{ money(item.amount_paid) }}</td>
-                            <td><StatusBadge :status="item.status" /></td>
+                            <td>
+                                <StatusBadge :status="item.status" />
+                                <StatusBadge v-if="item.status === 'posted'" :status="item.payout_status" class="ms-1" />
+                            </td>
                         </tr>
                         <tr v-if="!items.length">
                             <td colspan="8" class="text-center text-muted py-4">{{ emptyMessage }}</td>

@@ -2,17 +2,26 @@
 
 namespace App\Http\Controllers\ShareManagement;
 
+use App\Actions\ReportManagement\BuildCashReconciliation;
+use App\Actions\ShareManagement\ApproveShareOut;
+use App\Actions\ShareManagement\BuildShareOut;
 use App\Actions\ShareManagement\CalculateShareOut;
+use App\Actions\ShareManagement\PostShareOut;
+use App\Actions\ShareManagement\ReverseShareOut;
+use App\Actions\ShareManagement\ShareOutSettings;
+use App\Actions\ShareManagement\WithdrawShareOutApproval;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\ShareManagement\ShareOutSettingsRequest;
 use App\Http\Requests\ShareManagement\StoreShareOutRequest;
 use App\Http\Requests\ShareManagement\UpdateShareOutRequest;
 use App\Http\Resources\ShareManagement\ShareOutResource;
 use App\Models\ShareManagement\MemberShareOut;
 use App\Models\ShareManagement\ShareOut;
 use App\Models\UserManagement\Group;
+use App\Support\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -32,6 +41,8 @@ class ShareOutController extends Controller
                 'group' => $group,
                 'canManage' => $canManage,
                 'cycles' => $canManage ? $this->cyclesWithoutShareOut($group) : [],
+                'template' => $canManage ? $group->shareOutConfiguration?->settings : null,
+                'isLeader' => Gate::allows('manageSettings', $group),
             ]);
         }
 
@@ -58,10 +69,11 @@ class ShareOutController extends Controller
             return $this->failure('financial_cycle_id', 'This cycle already has a share out.');
         }
 
-        $shareOut = $calculate->handle($cycle, $request->user(), $request->input('calculation_date'));
+        $shareOut = $calculate->handle($cycle, $request->user(), $request->settings(), $request->input('calculation_date'));
+        $this->saveTemplate($request, $group);
 
         return response()->json([
-            'message' => 'Share out calculated. Review it, then approve it to start paying members.',
+            'message' => 'Share out calculated. Review the preview, then approve it.',
             'url' => route('groups.share-outs.show', [$group, $shareOut]),
         ], 201);
     }
@@ -69,7 +81,7 @@ class ShareOutController extends Controller
     /**
      * Show a share out page, or its totals with the member rows the viewer may see as JSON.
      */
-    public function show(Request $request, Group $group, ShareOut $shareOut): View|JsonResponse
+    public function show(Request $request, Group $group, ShareOut $shareOut, BuildShareOut $build, BuildCashReconciliation $cash): View|JsonResponse
     {
         Gate::authorize('view', $group);
 
@@ -81,6 +93,7 @@ class ShareOutController extends Controller
                 'shareOut' => $shareOut,
                 'canManage' => $canManage,
                 'paymentMethods' => $group->paymentMethods()->where('is_active', true)->orderBy('display_order')->get(['id', 'name']),
+                'isLeader' => Gate::allows('manageSettings', $group),
             ]);
         }
 
@@ -93,7 +106,20 @@ class ShareOutController extends Controller
                 ->orderBy('group_member_id'),
         ]);
 
-        return (new ShareOutResource($shareOut))->response();
+        if ($shareOut->status === ShareOut::POSTED) {
+            $shareOut->memberShareOuts->each(fn (MemberShareOut $row) => $row->blocked_reason = $row->payoutBlock($shareOut));
+        }
+
+        $resource = new ShareOutResource($shareOut);
+
+        if ($canManage) {
+            $shareOut->load(['calculator:id,name', 'approver:id,name', 'poster:id,name', 'reverser:id,name', 'events' => fn ($query) => $query->with('user:id,name')->orderBy('id')]);
+
+            $resource->additional(['reconciliation' => $this->reconciliation($shareOut, $cash), 'is_stale' => $shareOut->status === ShareOut::PREVIEWED
+                && BuildShareOut::fingerprint($build->handle($shareOut->financialCycle()->firstOrFail(), $shareOut->settings)) !== $shareOut->fingerprint]);
+        }
+
+        return $resource->response();
     }
 
     /**
@@ -101,57 +127,128 @@ class ShareOutController extends Controller
      */
     public function update(UpdateShareOutRequest $request, Group $group, ShareOut $shareOut, CalculateShareOut $calculate): JsonResponse
     {
-        $calculate->handle($shareOut->financialCycle, $request->user(), $request->input('calculation_date'));
+        $calculate->handle($shareOut->financialCycle, $request->user(), $request->settings(), $request->input('calculation_date'));
+        $this->saveTemplate($request, $group);
 
         return response()->json(['message' => 'Share out recalculated.']);
     }
 
     /**
-     * Approve a draft share out: the figures are locked and members can be paid.
+     * Approve a previewed share out: its figures are frozen. Nothing is recorded until it is posted.
      */
-    public function approve(Request $request, Group $group, ShareOut $shareOut): JsonResponse
+    public function approve(Request $request, Group $group, ShareOut $shareOut, ApproveShareOut $approve): JsonResponse
     {
-        Gate::authorize('manageShareOuts', $group);
+        $this->authorizeApprover($request, $group, $shareOut);
 
-        if ($shareOut->status !== ShareOut::DRAFT) {
-            return $this->failure('status', 'Only a draft share out can be approved.');
+        if ($shareOut->status === ShareOut::PREVIEWED && $shareOut->settings['separate_approver'] && $shareOut->calculated_by === $request->user()->id) {
+            return $this->failure('status', 'A different person from the one who calculated this share out must approve it.');
         }
 
-        if (! $shareOut->memberShareOuts()->exists()) {
-            return $this->failure('status', 'There are no members to pay in this share out.');
-        }
+        $approve->handle($shareOut, $request->user());
 
-        DB::transaction(function () use ($request, $shareOut): void {
-            $shareOut->update([
-                'status' => ShareOut::APPROVED,
-                'approved_by' => $request->user()->id,
-                'approved_at' => now(),
-            ]);
-
-            // Members who are owed nothing (loans and fines used up their savings) need no payment.
-            $shareOut->memberShareOuts()->where('net_payable', 0)->update(['status' => MemberShareOut::PAID]);
-
-            $shareOut->refresh();
-            $shareOut->completeWhenAllPaid();
-        });
-
-        return response()->json(['message' => 'Share out approved.']);
+        return response()->json(['message' => 'Share out approved. Post it to record the returns and deductions.']);
     }
 
     /**
-     * Delete a draft share out so it can be calculated again.
+     * Record the share returns and deductions of an approved share out.
      */
-    public function destroy(Group $group, ShareOut $shareOut): JsonResponse
+    public function post(Request $request, Group $group, ShareOut $shareOut, PostShareOut $post): JsonResponse
+    {
+        $this->authorizeApprover($request, $group, $shareOut);
+
+        $post->handle($shareOut, $request->user());
+
+        return response()->json(['message' => 'Share out posted. Members can now be paid.']);
+    }
+
+    /**
+     * Take back an approval that is not posted yet.
+     */
+    public function withdraw(Request $request, Group $group, ShareOut $shareOut, WithdrawShareOutApproval $withdraw): JsonResponse
+    {
+        $this->authorizeApprover($request, $group, $shareOut);
+
+        $data = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
+
+        $withdraw->handle($shareOut, $request->user(), $data['reason']);
+
+        return response()->json(['message' => 'Approval withdrawn. Recalculate before approving again.']);
+    }
+
+    /**
+     * Undo a posted share out.
+     */
+    public function reverse(Request $request, Group $group, ShareOut $shareOut, ReverseShareOut $reverse): JsonResponse
+    {
+        $this->authorizeApprover($request, $group, $shareOut);
+
+        $reason = $request->validate(['reason' => ['required', 'string', 'max:1000']])['reason'];
+
+        $reverse->handle($shareOut, $request->user(), $reason);
+
+        return response()->json(['message' => 'Share out reversed. The cycle can be calculated again.']);
+    }
+
+    /**
+     * Delete a share out that is not approved, so it can be calculated again.
+     */
+    public function destroy(Request $request, Group $group, ShareOut $shareOut): JsonResponse
     {
         Gate::authorize('manageShareOuts', $group);
+        abort_unless($shareOut->settings === null || ShareOutSettings::userHolds($request->user(), $group, $shareOut->settings['preparer_roles']), 403);
 
-        if ($shareOut->status !== ShareOut::DRAFT) {
-            return $this->failure('status', 'Only a draft share out can be deleted.');
+        if (! $shareOut->isOpen()) {
+            return $this->failure('status', 'An approved share out cannot be deleted.');
         }
 
         $shareOut->delete();
 
-        return response()->json(['message' => 'Draft share out deleted.']);
+        return response()->json(['message' => 'Share out deleted.']);
+    }
+
+    /**
+     * The checks that the figures add up, and the cash available against what is still unpaid.
+     *
+     * @return array{checks: array<int, array{label: string, parts: float, total: float, ok: bool}>, cash_available: float, unpaid: float}
+     */
+    private function reconciliation(ShareOut $shareOut, BuildCashReconciliation $cash): array
+    {
+        $rows = $shareOut->memberShareOuts;
+        $sum = fn (string $column): int => $rows->sum(fn (MemberShareOut $row) => Money::cents($row->{$column}));
+        $check = fn (string $label, int $parts, int $total): array => ['label' => $label, 'parts' => $parts / 100, 'total' => $total / 100, 'ok' => $parts === $total];
+
+        return [
+            'checks' => [
+                $check('Capital returned + carried forward = capital settled', $sum('share_value') + $sum('capital_carried'), Money::cents($shareOut->total_share_value) + Money::cents($shareOut->total_capital_carried)),
+                $check('Profit allocated + undistributed = profit pool', $sum('profit_amount') + Money::cents($shareOut->undistributed_profit), Money::cents($shareOut->distributable_profit)),
+                $check('Net payout + loan and fine deductions = gross entitlement', $sum('net_payable') + $sum('loan_deduction') + $sum('fine_deduction'), $sum('total_savings') + $sum('share_value') + $sum('profit_amount') + $sum('other_entitlements')),
+            ],
+            'cash_available' => (float) $cash->handle($shareOut->group, null, null, null)['balance'],
+            'unpaid' => $shareOut->status === ShareOut::REVERSED ? 0.0 : ($sum('net_payable') - $sum('amount_paid')) / 100,
+        ];
+    }
+
+    /**
+     * Approving, posting and withdrawing need one of the roles the share out's settings name as approvers.
+     */
+    private function authorizeApprover(Request $request, Group $group, ShareOut $shareOut): void
+    {
+        Gate::authorize('manageShareOuts', $group);
+
+        abort_unless($shareOut->settings === null || ShareOutSettings::userHolds($request->user(), $group, $shareOut->settings['approver_roles']), 403, 'Your role may not approve share outs for this group.');
+    }
+
+    /**
+     * Keep the settings as the group's template, only when the person asked for it. What belongs to one cycle is left out.
+     */
+    private function saveTemplate(ShareOutSettingsRequest $request, Group $group): void
+    {
+        if ($request->boolean('save_as_template') && $request->has('settings')) {
+            $group->shareOutConfiguration()->updateOrCreate([], [
+                'settings' => Arr::except($request->settings(), ShareOutSettings::CYCLE_ONLY),
+                'saved_by' => $request->user()->id,
+            ]);
+        }
     }
 
     /**
@@ -166,7 +263,7 @@ class ShareOutController extends Controller
             ->whereDoesntHave('shareOut')
             ->orderByDesc('cycle_number')
             ->get(['id', 'name', 'start_date', 'end_date'])
-            ->map(fn ($cycle) => ['value' => $cycle->id, 'label' => "{$cycle->name} ({$cycle->start_date} – {$cycle->end_date})"])
+            ->map(fn ($cycle) => ['value' => $cycle->id, 'label' => "{$cycle->name} ({$cycle->start_date->toDateString()} – {$cycle->end_date->toDateString()})", 'end_date' => $cycle->end_date->toDateString()])
             ->all();
     }
 

@@ -10,10 +10,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
-#[Fillable(['member_share_out_id', 'payment_number', 'payment_date', 'amount', 'payment_method_id', 'external_reference', 'status', 'approved_by'])]
+#[Fillable(['member_share_out_id', 'payment_number', 'payment_date', 'amount', 'payment_method_id', 'external_reference', 'status', 'approved_by', 'reversed_by', 'reversed_at', 'reversal_reason'])]
 class ShareOutPayment extends Model
 {
     public const PAID = 'paid';
+
+    public const REVERSED = 'reversed';
 
     /**
      * Get the attributes that should be cast.
@@ -24,6 +26,7 @@ class ShareOutPayment extends Model
     {
         return [
             'payment_date' => 'date',
+            'reversed_at' => 'datetime',
             'amount' => 'decimal:2',
         ];
     }

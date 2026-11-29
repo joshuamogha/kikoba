@@ -7,6 +7,7 @@ use App\Models\LoanManagement\LoanRepayment;
 use App\Models\PaymentManagement\ContributionItem;
 use App\Models\PaymentManagement\FinePayment;
 use App\Models\PaymentManagement\GroupFund;
+use App\Models\ShareManagement\MemberShareTransaction;
 use App\Models\ShareManagement\ShareOutPayment;
 use App\Models\UserManagement\Group;
 use Illuminate\Support\Carbon;
@@ -18,8 +19,9 @@ class BuildCashReconciliation
      * Deposits are all contributions (savings, shares, the social fund and every other fund) plus the total penalties charged
      * (member fines issued and late penalties on loan installments). Social funds, insurance, membership fees, other contributions
      * and penalty paid are shown as parts of the same picture. The expected balance only counts cash: contributions, penalties
-     * actually paid, loan repayments (principal and interest) and other income come in; loan disbursements and paid expenses are the
-     * withdrawals, and dividends (share-out payments) go out as their own line.
+     * actually paid, loan repayments (principal and interest) and other income come in; loan disbursements, paid expenses and share refunds
+     * (returns and reversals) are the withdrawals, and dividends (share-out payments) go out as their own line.
+     * Loan repayments deducted from a share out are not cash and are left out.
      *
      * Loans have no payment method, so loan disbursements are left out when a payment method is chosen; the group's opening balance
      * is a single figure, so it is left out then too. With an opening balance, only movements from its date on are counted, and a From
@@ -99,17 +101,25 @@ class BuildCashReconciliation
 
         $repayments = $between($byMethod(LoanRepayment::query()
             ->whereHas('loan', fn ($loan) => $loan->where('group_id', $group->id))
-            ->where('status', 'approved')), 'payment_date');
+            ->where('status', 'approved')
+            ->whereNull('member_share_out_id')), 'payment_date');
         $loanPaid = $repayments->selectRaw('coalesce(sum(principal_amount), 0) as principal, coalesce(sum(interest_amount), 0) as interest, coalesce(sum(penalty_amount), 0) as penalty')->first();
 
         $finesPaid = (float) $between($byMethod(FinePayment::query()
             ->whereHas('memberFine', fn ($fine) => $fine->where('group_id', $group->id))
-            ->where('status', 'approved')), 'payment_date')->sum('amount');
+            ->where('status', 'approved')
+            ->whereNull('member_share_out_id')), 'payment_date')->sum('amount');
 
         $income = (float) $between($byMethod($group->groupIncomes()->where('status', 'approved')), 'income_date')->sum('amount');
 
         $disbursed = $paymentMethodId === null ? (float) $between($group->loans(), 'disbursement_date')->sum('principal_amount') : 0.0;
         $expenses = (float) $between($byMethod($group->groupExpenses()->where('status', 'paid')), 'paid_at')->sum('amount');
+
+        // Share capital paid back (returns) or cancelled (reversals of purchases that were counted as money in).
+        $refunds = (float) $between($byMethod($group->memberShareTransactions()
+            ->whereIn('transaction_type', [MemberShareTransaction::RETURN, MemberShareTransaction::REVERSAL])->where('status', 'approved')
+            // Capital settled by a share out leaves as a payout, counted under dividends.
+            ->whereNull('member_share_out_id')), 'transaction_date')->sum('total_amount');
 
         $finesIssued = (float) $between($group->memberFines()->where('status', '!=', 'waived'), 'fine_date')->sum('amount');
         $loanPenalties = (float) $between(LoanInstallment::query()->whereHas('loan', fn ($loan) => $loan->where('group_id', $group->id)), 'due_date')->sum('penalty_due');
@@ -120,7 +130,7 @@ class BuildCashReconciliation
 
         $repaid = (float) $loanPaid->principal + (float) $loanPaid->interest;
         $penaltiesPaid = (float) $loanPaid->penalty + $finesPaid;
-        $withdrawals = $disbursed + $expenses;
+        $withdrawals = $disbursed + $expenses + $refunds;
         $penaltiesCharged = $finesIssued + $loanPenalties;
         $deposits = $contributions['all'] + $penaltiesCharged;
         $moneyIn = $contributions['all'] + $penaltiesPaid + $repaid + $income;
@@ -128,6 +138,7 @@ class BuildCashReconciliation
         $figures = [
             'deposits' => $deposits,
             'withdrawals' => $withdrawals,
+            'share_refunds' => $refunds,
             'penalties' => $penaltiesCharged,
             'penalties_paid' => $penaltiesPaid,
             'social_funds' => $contributions['social'],
@@ -149,6 +160,7 @@ class BuildCashReconciliation
                 'income' => round($income, 2),
                 'loans_given' => round($disbursed, 2),
                 'expenses' => round($expenses, 2),
+                'share_refunds' => round($refunds, 2),
                 'dividends' => round($dividends, 2),
             ],
             'balance' => round($moneyIn - $withdrawals - $dividends, 2),

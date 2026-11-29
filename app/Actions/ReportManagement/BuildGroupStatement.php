@@ -19,7 +19,7 @@ class BuildGroupStatement
      * expenses.
      *
      * Shares, contributions, fines and loans can be limited to one financial cycle. Fines and loans always show their current
-     * paid and balance figures. Waived fines are left out. The Shares fund is compared with the share records: any difference is
+     * paid and balance figures. Waived fines are left out. The share figures are net of returns and reversals. The Shares fund is compared with the share purchases: any difference is
      * reported in `checks`.
      *
      * @return array{funds: array<int, array{id: int, name: string, is_shares: bool}>, summary: array<string, mixed>, profit: array<string, mixed>, rows: array<int, array<string, mixed>>, checks: array{hisa_difference: float}}
@@ -30,9 +30,12 @@ class BuildGroupStatement
             ->map(fn ($fund) => ['id' => $fund->id, 'name' => $fund->name, 'is_shares' => $fund->fundType?->code === 'SHR'])->all();
 
         $shares = MemberShareTransaction::query()
-            ->where('group_id', $group->id)->where('status', 'approved')->where('transaction_type', 'purchase')
+            ->where('group_id', $group->id)->holdings()
             ->when($cycleId !== null, fn ($query) => $query->where('financial_cycle_id', $cycleId))
-            ->selectRaw('group_member_id, coalesce(sum(number_of_shares), 0) as shares, coalesce(sum(total_amount), 0) as amount')
+            ->selectRaw("group_member_id,
+                sum(case when transaction_type = 'purchase' then number_of_shares else -number_of_shares end) as shares,
+                sum(case when transaction_type = 'purchase' then total_amount else -total_amount end) as amount,
+                sum(case when transaction_type = 'purchase' then total_amount else 0 end) as bought")
             ->groupBy('group_member_id')->get()->keyBy('group_member_id');
 
         $contributions = ContributionItem::query()
@@ -124,7 +127,8 @@ class BuildGroupStatement
             ],
             'rows' => $rows,
             'profit' => $this->profit($sum('fines_issued'), $sum('fines_paid'), (float) $charged->interest, (float) $received->interest, (float) $charged->penalty, (float) $received->penalty, $incomes, $expenses),
-            'checks' => ['hisa_difference' => round($hisaFund - $sum('shares_amount'), 2)],
+            // The Shares fund holds what was paid in, so it is compared with the purchases before returns and reversals.
+            'checks' => ['hisa_difference' => round($hisaFund - (float) $shares->toBase()->only(array_column($rows, 'member_id'))->sum('bought'), 2)],
         ];
     }
 
