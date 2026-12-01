@@ -157,7 +157,10 @@
                                     <td class="text-end">{{ money(row.shared_income) }}</td>
                                     <td class="text-end">
                                         {{ row.shares }}
-                                        <div v-if="shareOut.settings?.profit_method === 'average_monthly_shares'" class="small text-muted">average {{ row.breakdown?.qualifying_shares }}</div>
+                                        <div v-if="shareOut.settings?.profit_method === 'average_monthly_shares'" class="small text-muted">
+                                            average {{ row.breakdown?.qualifying_shares }}
+                                            <div v-if="row.breakdown?.counted_shares !== undefined">{{ row.breakdown.counted_shares }} counted for profit</div>
+                                        </div>
                                         <div v-else-if="shareOut.settings?.profit_method === 'share_days'" class="small text-muted">{{ row.profit_weight }} share-days</div>
                                     </td>
                                     <td class="text-end">{{ money(row.share_value) }}</td>

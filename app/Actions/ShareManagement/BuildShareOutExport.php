@@ -57,6 +57,10 @@ class BuildShareOutExport
             'member_number' => ['label' => 'Number', 'amount' => false, 'value' => fn (MemberShareOut $row) => $row->groupMember->member_number],
             'name' => ['label' => 'Member', 'amount' => false, 'value' => fn (MemberShareOut $row) => $row->groupMember->name],
             'shares' => ['label' => 'Shares', 'amount' => true, 'value' => fn (MemberShareOut $row) => $row->number_of_shares],
+            ...(($shareOut->settings['profit_method'] ?? null) === 'average_monthly_shares' ? [
+                'average' => ['label' => 'Average shares', 'amount' => false, 'value' => fn (MemberShareOut $row) => $row->breakdown['qualifying_shares'] ?? 0],
+                'counted' => ['label' => 'Shares counted for profit', 'amount' => true, 'value' => fn (MemberShareOut $row) => $row->breakdown['counted_shares'] ?? 0],
+            ] : []),
             'capital' => ['label' => 'Capital returned', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->share_value],
             'carried' => ['label' => 'Carried forward', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->capital_carried],
             'savings' => ['label' => 'Savings', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->total_savings],

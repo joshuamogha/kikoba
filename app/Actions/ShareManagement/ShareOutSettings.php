@@ -83,6 +83,7 @@ class ShareOutSettings
             'profit_method' => $choice(['paid_shares', 'average_monthly_shares', 'share_days', 'equal', 'none']),
             'averaging_months' => ['exclude_unless:settings.profit_method,average_monthly_shares', 'required', 'integer', 'min:1', "max:{$months}"],
             'grace_days' => ['exclude_unless:settings.profit_method,average_monthly_shares', 'required', 'integer', 'min:0', 'max:366'],
+            'later_months' => ['exclude_unless:settings.profit_method,average_monthly_shares', ...$choice(['excluded', 'capped'])],
             // The average is of what was bought month by month, so shares carried in from earlier cycles have no place in it.
             'share_scope' => $choice(['cycle_only', 'carried_forward']) + [2 => Rule::when(fn ($input) => data_get($input, 'settings.profit_method') === 'average_monthly_shares', ['in:cycle_only'])],
             'eligible_statuses' => ['required', 'array', 'min:1'],

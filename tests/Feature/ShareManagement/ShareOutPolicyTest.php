@@ -161,7 +161,7 @@ test('returned shares stop earning share-days on the day of the return', functio
 
 function averaged(array $overrides = []): array
 {
-    return ['profit_method' => 'average_monthly_shares', 'averaging_months' => 9, 'grace_days' => 0, ...$overrides];
+    return ['profit_method' => 'average_monthly_shares', 'averaging_months' => 9, 'grace_days' => 0, 'later_months' => 'excluded', ...$overrides];
 }
 
 test('the average of the first nine months decides profit while later shares still count as capital', function () {
@@ -197,6 +197,55 @@ test('a share counts towards the average only when its month and its payment are
 test('the average method cannot count carried-forward shares or more months than the cycle has', function () {
     calculateWith(averaged(['share_scope' => 'carried_forward']))->assertJsonValidationErrors('settings.share_scope');
     calculateWith(averaged(['averaging_months' => 13]))->assertJsonValidationErrors('settings.averaging_months');
+});
+
+test('later months count what was bought up to the average of the first months', function () {
+    foreach (range(1, 9) as $month) {
+        paidShares($this->a, 30, sprintf('2025-%02d-05', $month), price: 5000);
+    }
+    foreach ([10 => 20, 11 => 40, 12 => 30] as $month => $shares) {
+        paidShares($this->a, $shares, "2025-{$month}-05", price: 5000);
+    }
+    // Joined in month 10: the average of the first months is nothing, so later months add nothing.
+    paidShares($this->b, 40, '2025-10-05', price: 5000);
+
+    $row = figures(shared(averaged(['later_months' => 'capped']), 1000), $this->a);
+
+    // 270 in the first nine months, then 20 (below the average), 30 (40 capped) and 30.
+    expect($row->breakdown['qualifying_shares'])->toEqual(30)
+        ->and($row->breakdown['counted_shares'])->toEqual(350)
+        ->and(collect($row->breakdown['later_months'])->pluck('counted')->all())->toEqual([20, 30, 30])
+        ->and($row)->number_of_shares->toBe(360)->share_value->toBe('1800000.00')->profit_amount->toBe('1000.00')
+        ->and(MemberShareOut::query()->where('group_member_id', $this->b->id)->value('profit_amount'))->toEqual(0);
+});
+
+test('an average with a fraction is shared exactly', function () {
+    // Both average 10 / 9 over nine months; only the first buys later, and is capped at that average.
+    paidShares($this->a, 10, '2025-01-05');
+    paidShares($this->a, 5, '2025-10-05');
+    paidShares($this->b, 10, '2025-01-05');
+
+    $shareOut = shared(averaged(['later_months' => 'capped']), 19000);
+
+    // Weights 10 + 10/9 and 10, that is 100 to 90.
+    expect(figures($shareOut, $this->a)->profit_amount)->toBe('10000.00')
+        ->and(figures($shareOut, $this->b)->profit_amount)->toBe('9000.00');
+});
+
+test('a later month paid after its grace days or starting after the cutoff is not counted', function () {
+    paidShares($this->a, 90, '2025-01-05');
+    paidShares($this->a, 5, '2025-11-10', '2025-10-01');
+    paidShares($this->a, 5, '2025-11-05', '2025-11-01');
+    paidShares($this->a, 5, '2025-11-05', '2025-12-01');
+
+    $row = figures(shared(averaged(['later_months' => 'capped', 'cutoff_date' => '2025-11-30']), 1000), $this->a);
+
+    expect($row->breakdown['counted_shares'])->toEqual(95);
+});
+
+test('the choice for later months must be made with the average method', function () {
+    calculateWith(['profit_method' => 'average_monthly_shares', 'averaging_months' => 9, 'grace_days' => 0])
+        ->assertJsonValidationErrors('settings.later_months');
 });
 
 test('a member excluded from profit keeps their capital', function () {

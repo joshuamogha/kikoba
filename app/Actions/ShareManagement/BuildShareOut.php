@@ -148,6 +148,10 @@ class BuildShareOut
                     'shares_returned' => $returnedShares,
                     'qualifying_shares' => round((float) ($holdings[$id]['qualifying'] ?? 0), 2),
                     'months' => $holdings[$id]['months'] ?? [],
+                    ...($settings['profit_method'] === 'average_monthly_shares' ? [
+                        'later_months' => $holdings[$id]['later_months'] ?? [],
+                        'counted_shares' => $holdings[$id]['counted'] ?? 0,
+                    ] : []),
                     'loan_remaining' => Money::decimal($loanOwed - $loanDeduction),
                     'funds' => array_map(fn (int $cents) => Money::decimal($cents), $memberFunds),
                 ],
