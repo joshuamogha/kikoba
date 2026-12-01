@@ -8,7 +8,7 @@
     :group-id="{{ $group->id }}"
     :is-leader="{{ $isLeader ? 'true' : 'false' }}"
     :share-out-id="{{ $shareOut->id }}"
-    :can-manage="{{ $canManage ? 'true' : 'false' }}"
+    :funds="{{ Js::from($funds) }}" :can-manage="{{ $canManage ? 'true' : 'false' }}"
     :payment-methods="{{ Js::from($paymentMethods) }}"
   ></share-out-detail>
 @endsection

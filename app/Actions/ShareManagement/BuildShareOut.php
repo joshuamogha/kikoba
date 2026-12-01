@@ -22,6 +22,7 @@ class BuildShareOut
      */
     public const GENERAL_FUND = 'GEN';
 
+    /** What is paid back from this fund is shown as savings; the other funds are shown together. */
     public const SAVINGS_FUND = 'SAV';
 
     public function __construct(
@@ -48,7 +49,8 @@ class BuildShareOut
         $holdings = $this->shareHoldings->handle($cycle, $settings);
         $loans = $this->loanBalances->handle($group, $cutoff, $lock)->groupBy(fn (array $row) => $row['loan']->group_member_id);
         $fines = $this->fineBalances->handle($group, $cutoff, $lock)->groupBy(fn (array $row) => $row['fine']->group_member_id);
-        $savings = $this->savings($cycle, $settings);
+        $paidBack = $this->paidBack($cycle, $settings);
+        $savingsFundId = $this->fundId($cycle, self::SAVINGS_FUND);
 
         $members = $group->groupMembers()
             ->orderBy('id')
@@ -57,7 +59,7 @@ class BuildShareOut
 
         // Who takes part in the profit. Excluding someone here never touches their capital or savings. A member recorded as
         // joining after the cutoff takes part only when they have shares or savings from before it.
-        $eligible = $members->map(fn (GroupMember $member) => (Carbon::parse($member->joined_at)->lte($cutoff) || ($holdings[$member->id]['qualifying'] ?? 0) > 0 || isset($savings[$member->id]))
+        $eligible = $members->map(fn (GroupMember $member) => (Carbon::parse($member->joined_at)->lte($cutoff) || ($holdings[$member->id]['qualifying'] ?? 0) > 0 || $paidBack->has($member->id))
             && in_array($this->statusAt($member, $cutoff), $settings['eligible_statuses'], true)
             && ($holdings[$member->id]['qualifying'] ?? 0) >= (int) $settings['minimum_shares']);
 
@@ -84,7 +86,9 @@ class BuildShareOut
             [$returns, $returned, $returnedShares] = $this->capitalReturned($lots, $settings);
             $held = array_sum(array_map(fn (array $lot) => $lot['shares'] * $lot['price'], $lots));
             $heldShares = array_sum(array_column($lots, 'shares'));
-            $memberSavings = $savings[$id] ?? 0;
+            $memberFunds = $paidBack->get($id, []);
+            $memberSavings = $memberFunds[$savingsFundId] ?? 0;
+            $otherFunds = array_sum($memberFunds) - $memberSavings;
             $profit = $profits[$id] ?? 0;
             $memberLoans = $loans->get($id, collect());
             $memberFines = $fines->get($id, collect());
@@ -92,11 +96,11 @@ class BuildShareOut
             $fineOwed = (int) $memberFines->sum('balance');
 
             // Nothing to show for someone who takes no part and holds or owes nothing.
-            if (! $eligible[$id] && $held + $memberSavings + $loanOwed + $fineOwed === 0) {
+            if (! $eligible[$id] && $held + $memberSavings + $otherFunds + $loanOwed + $fineOwed === 0) {
                 continue;
             }
 
-            $gross = $memberSavings + $returned + $profit;
+            $gross = $memberSavings + $otherFunds + $returned + $profit;
             [$loanPlan, $loanDeduction] = $this->loanOffsets($memberLoans, $gross, $settings);
             [$finePlan, $fineDeduction] = $this->fineOffsets($memberFines, $gross - $loanDeduction);
 
@@ -117,7 +121,7 @@ class BuildShareOut
                 'capital_carried' => Money::decimal($held - $returned),
                 'profit_weight' => $weights[$id],
                 'profit_amount' => Money::decimal($profit),
-                'other_entitlements' => '0.00',
+                'other_entitlements' => Money::decimal($otherFunds),
                 'outstanding_loan' => Money::decimal($loanOwed),
                 'loan_deduction' => Money::decimal($loanDeduction),
                 'outstanding_fines' => Money::decimal($fineOwed),
@@ -133,6 +137,7 @@ class BuildShareOut
                     'qualifying_shares' => round((float) ($holdings[$id]['qualifying'] ?? 0), 2),
                     'months' => $holdings[$id]['months'] ?? [],
                     'loan_remaining' => Money::decimal($loanOwed - $loanDeduction),
+                    'funds' => array_map(fn (int $cents) => Money::decimal($cents), $memberFunds),
                 ],
             ];
 
@@ -153,6 +158,7 @@ class BuildShareOut
         return [
             'totals' => [
                 'total_savings' => $total('total_savings'),
+                'total_other_entitlements' => $total('other_entitlements'),
                 'total_share_value' => $total('share_value'),
                 'total_capital_carried' => $total('capital_carried'),
                 'total_interest_income' => Money::decimal($income['interest']),
@@ -339,29 +345,48 @@ class BuildShareOut
     }
 
     /**
-     * Savings paid into the cycle up to the cutoff, in cents, when the group chose to give them back.
+     * What each member gets back from the funds the group ticked, in cents: their approved contributions of the cycle up to the
+     * cutoff, either in full or as their part of what remains after the fund's approved and paid expenses.
      *
      * @param  array<string, mixed>  $settings
-     * @return Collection<int, int>
+     * @return Collection<int, array<int, int>> by group member id, then fund id
      */
-    private function savings(FinancialCycle $cycle, array $settings): Collection
+    private function paidBack(FinancialCycle $cycle, array $settings): Collection
     {
-        $fundId = $this->fundId($cycle, self::SAVINGS_FUND);
+        $members = [];
 
-        if ($fundId === null || $settings['savings_policy'] !== 'return') {
-            return collect();
+        foreach ($settings['paid_funds'] ?? [] as $choice) {
+            $fundId = (int) $choice['fund_id'];
+
+            $paid = DB::table('contribution_items')
+                ->join('contributions', 'contributions.id', '=', 'contribution_items.contribution_id')
+                ->where('contributions.financial_cycle_id', $cycle->id)
+                ->where('contributions.status', 'approved')
+                ->whereDate('contributions.contribution_date', '<=', $settings['cutoff_date'])
+                ->where('contribution_items.group_fund_id', $fundId)
+                ->groupBy('contributions.group_member_id')
+                ->orderBy('contributions.group_member_id')
+                ->selectRaw('contributions.group_member_id as member_id, SUM(contribution_items.amount) as total')
+                ->pluck('total', 'member_id')
+                ->map(fn ($total) => Money::cents($total))
+                ->all();
+
+            if ($choice['amount'] === 'remaining') {
+                $spent = Money::cents($cycle->groupExpenses()
+                    ->where('group_fund_id', $fundId)
+                    ->whereIn('status', ['approved', 'paid'])
+                    ->whereDate('expense_date', '<=', $settings['cutoff_date'])
+                    ->sum('amount'));
+
+                $paid = Money::allocate(max(0, array_sum($paid) - $spent), $paid);
+            }
+
+            foreach ($paid as $memberId => $cents) {
+                $members[$memberId][$fundId] = $cents;
+            }
         }
 
-        return DB::table('contribution_items')
-            ->join('contributions', 'contributions.id', '=', 'contribution_items.contribution_id')
-            ->where('contributions.financial_cycle_id', $cycle->id)
-            ->where('contributions.status', 'approved')
-            ->whereDate('contributions.contribution_date', '<=', $settings['cutoff_date'])
-            ->where('contribution_items.group_fund_id', $fundId)
-            ->groupBy('contributions.group_member_id')
-            ->selectRaw('contributions.group_member_id as member_id, SUM(contribution_items.amount) as total')
-            ->pluck('total', 'member_id')
-            ->map(fn ($total) => Money::cents($total));
+        return collect($members);
     }
 
     /**

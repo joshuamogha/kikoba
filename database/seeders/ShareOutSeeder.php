@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Actions\ShareManagement\CalculateShareOut;
 use App\Actions\ShareManagement\ShareOutSettings;
 use App\Models\PaymentManagement\FinancialCycle;
+use App\Models\PaymentManagement\GroupFund;
 use App\Models\ShareManagement\MemberShareOut;
 use App\Models\ShareManagement\ShareOut;
 use App\Models\UserManagement\Group;
@@ -90,7 +91,9 @@ class ShareOutSeeder extends Seeder
         return [
             'cutoff_date' => $cycle->end_date->toDateString(), 'profit_method' => 'paid_shares', 'share_scope' => 'cycle_only',
             'eligible_statuses' => ['active'], 'minimum_shares' => 0, 'share_valuation' => 'recorded', 'capital_scope' => 'cycle_only',
-            'capital_policy' => 'return_all', 'savings_policy' => 'return', 'include_loan_penalties' => false, 'pool_policy' => 'all',
+            'capital_policy' => 'return_all', 'paid_funds' => GroupFund::query()->where('group_id', $cycle->group_id)->where('code', 'SAV')->pluck('id')
+                ->map(fn (int $id) => ['fund_id' => $id, 'amount' => 'full'])->all(),
+            'include_loan_penalties' => false, 'pool_policy' => 'all',
             'reserve_policy' => 'none', 'loan_policy' => 'deduct', 'loan_components' => ['penalty', 'interest', 'principal'],
             'loan_order' => 'oldest_first', 'offset_limit' => 'full', 'rounding' => 'largest_remainder',
             'preparer_roles' => ShareOutSettings::ROLES, 'approver_roles' => ShareOutSettings::ROLES, 'separate_approver' => false,

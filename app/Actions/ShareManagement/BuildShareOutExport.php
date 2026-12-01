@@ -42,6 +42,7 @@ class BuildShareOutExport
             ['Capital returned', (float) $shareOut->total_share_value],
             ['Capital carried forward', (float) $shareOut->total_capital_carried],
             ['Savings returned', (float) $shareOut->total_savings],
+            ['Other funds paid back', (float) $shareOut->total_other_entitlements],
             ['Surplus from the records', (float) $shareOut->computed_surplus],
             ['Reserve', (float) $shareOut->reserve_amount],
             ['Profit pool', (float) $shareOut->distributable_profit],
@@ -57,6 +58,7 @@ class BuildShareOutExport
             'capital' => ['label' => 'Capital returned', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->share_value],
             'carried' => ['label' => 'Carried forward', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->capital_carried],
             'savings' => ['label' => 'Savings', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->total_savings],
+            'other' => ['label' => 'Other funds', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->other_entitlements],
             'profit' => ['label' => 'Profit', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->profit_amount],
             'loans' => ['label' => 'Loan deducted', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->loan_deduction],
             'fines' => ['label' => 'Fines deducted', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->fine_deduction],
@@ -67,7 +69,7 @@ class BuildShareOutExport
 
         $sections = [
             $this->pairs('Share out', $details),
-            $this->pairs('Rules chosen', $this->rules($shareOut->settings)),
+            $this->pairs('Rules chosen', $this->rules($shareOut->settings, $shareOut->group->groupFunds()->pluck('name', 'id')->all())),
             $this->pairs('Group totals', $totals),
         ];
 
@@ -95,9 +97,10 @@ class BuildShareOutExport
 
     /**
      * @param  array<string, mixed>|null  $settings
+     * @param  array<int, string>  $fundNames
      * @return array<int, array{0: string, 1: string}>
      */
-    private function rules(?array $settings): array
+    private function rules(?array $settings, array $fundNames): array
     {
         if ($settings === null) {
             return [['Settings', 'Made before settings were recorded']];
@@ -106,6 +109,9 @@ class BuildShareOutExport
         return collect($settings)->map(fn (mixed $value, string $key) => [
             Str::ucfirst(str_replace('_', ' ', $key)),
             match (true) {
+                $key === 'paid_funds' => collect($value)
+                    ->map(fn (array $choice) => ($fundNames[$choice['fund_id']] ?? "Fund {$choice['fund_id']}").($choice['amount'] === 'full' ? ' (in full)' : ' (what remains)'))
+                    ->implode(', ') ?: 'None',
                 is_array($value) => implode(', ', $value),
                 in_array($key, ['include_loan_penalties', 'separate_approver', 'allow_partial_payouts'], true) => $value ? 'Yes' : 'No',
                 default => str_replace('_', ' ', (string) $value),

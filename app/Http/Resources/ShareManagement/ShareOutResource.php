@@ -58,6 +58,7 @@ class ShareOutResource extends JsonResource
             ],
             'totals' => [
                 'savings' => (float) $this->total_savings,
+                'other_funds' => (float) $this->total_other_entitlements,
                 'share_value' => (float) $this->total_share_value,
                 'interest_income' => (float) $this->total_interest_income,
                 'other_income' => (float) $this->total_other_income,

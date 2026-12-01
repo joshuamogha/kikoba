@@ -16,7 +16,7 @@ class UpdateShareOutRequest extends ShareOutSettingsRequest
      */
     public function settings(): ?array
     {
-        return $this->validated('settings') ?? $this->route('share_out')->settings;
+        return parent::settings() ?? $this->route('share_out')->settings;
     }
 
     /**

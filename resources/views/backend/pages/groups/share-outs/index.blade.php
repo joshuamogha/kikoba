@@ -6,7 +6,7 @@
 
   <share-outs
     :group-id="{{ $group->id }}"
-    :can-manage="{{ $canManage ? 'true' : 'false' }}"
+    :funds="{{ Js::from($funds) }}" :can-manage="{{ $canManage ? 'true' : 'false' }}"
     :cycles="{{ Js::from($cycles) }}"
     :template="{{ Js::from($template) }}"
     :is-leader="{{ $isLeader ? 'true' : 'false' }}"

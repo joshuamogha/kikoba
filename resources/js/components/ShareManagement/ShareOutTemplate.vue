@@ -8,7 +8,7 @@
             <p class="text-muted small">
                 These choices fill in the form for each new share out and can be changed for that cycle. Share outs already calculated keep their own settings.
             </p>
-            <ShareOutSettingsForm :model-value="settings" :errors="errors" template-only />
+            <ShareOutSettingsForm :model-value="settings" :errors="errors" :funds="funds" template-only />
         </div>
         <div class="card-footer text-end">
             <button @click="save" class="btn btn-primary" :disabled="saving">Save template</button>
@@ -23,6 +23,7 @@ export default {
     props: {
         groupId: { type: Number, required: true },
         template: { type: Object, default: null },
+        funds: { type: Array, default: () => [] },
     },
 
     data() {

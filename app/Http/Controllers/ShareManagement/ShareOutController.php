@@ -41,6 +41,7 @@ class ShareOutController extends Controller
                 'group' => $group,
                 'canManage' => $canManage,
                 'cycles' => $canManage ? $this->cyclesWithoutShareOut($group) : [],
+                'funds' => ShareOutSettings::funds($group),
                 'template' => $canManage ? $group->shareOutConfiguration?->settings : null,
                 'isLeader' => Gate::allows('manageSettings', $group),
             ]);
@@ -92,6 +93,7 @@ class ShareOutController extends Controller
                 'group' => $group,
                 'shareOut' => $shareOut,
                 'canManage' => $canManage,
+                'funds' => ShareOutSettings::funds($group),
                 'paymentMethods' => $group->paymentMethods()->where('is_active', true)->orderBy('display_order')->get(['id', 'name']),
                 'isLeader' => Gate::allows('manageSettings', $group),
             ]);

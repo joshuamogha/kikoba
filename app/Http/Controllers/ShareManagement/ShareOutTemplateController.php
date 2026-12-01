@@ -19,7 +19,7 @@ class ShareOutTemplateController extends Controller
     {
         Gate::authorize('manageSettings', $group);
 
-        return view('backend.pages.groups.share-outs.template', ['group' => $group, 'template' => $group->shareOutConfiguration?->settings]);
+        return view('backend.pages.groups.share-outs.template', ['group' => $group, 'template' => $group->shareOutConfiguration?->settings, 'funds' => ShareOutSettings::funds($group)]);
     }
 
     /**
@@ -29,7 +29,7 @@ class ShareOutTemplateController extends Controller
     {
         Gate::authorize('manageSettings', $group);
 
-        $settings = $request->validate(['settings' => ['required', 'array'], ...ShareOutSettings::rules(null)])['settings'];
+        $settings = ['paid_funds' => [], ...$request->validate(['settings' => ['required', 'array'], ...ShareOutSettings::rules($group)])['settings']];
 
         $group->shareOutConfiguration()->updateOrCreate([], ['settings' => $settings, 'saved_by' => $request->user()->id]);
 

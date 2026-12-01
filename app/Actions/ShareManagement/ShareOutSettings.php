@@ -3,9 +3,11 @@
 namespace App\Actions\ShareManagement;
 
 use App\Models\PaymentManagement\FinancialCycle;
+use App\Models\PaymentManagement\GroupFund;
 use App\Models\UserManagement\Group;
 use App\Models\UserManagement\GroupRole;
 use App\Models\UserManagement\User;
+use Closure;
 use Illuminate\Validation\Rule;
 
 /**
@@ -22,6 +24,25 @@ class ShareOutSettings
     public const APPROVAL = ['preparer_roles', 'approver_roles', 'separate_approver'];
 
     /**
+     * The group's funds as choices for `paid_funds`. The Shares fund is listed but cannot be chosen: its money is the share
+     * capital, which the capital settings already return or carry forward. The General fund pays its expenses out of the profit,
+     * so it can only be paid back in full, or those expenses would be taken off twice.
+     *
+     * @return array<int, array{id: int, name: string, is_shares: bool, full_only: bool}>
+     */
+    public static function funds(Group $group): array
+    {
+        return $group->groupFunds()->with('fundType:id,code')->orderBy('name')->get()
+            ->map(fn (GroupFund $fund) => [
+                'id' => $fund->id,
+                'name' => $fund->name,
+                'is_shares' => $fund->code === 'SHR' || $fund->fundType?->code === 'SHR',
+                'full_only' => $fund->code === BuildShareOut::GENERAL_FUND,
+            ])
+            ->all();
+    }
+
+    /**
      * Whether the user holds one of the roles in the group. Platform admins may do anything.
      *
      * @param  array<int, string>  $roles
@@ -36,10 +57,12 @@ class ShareOutSettings
      *
      * @return array<string, array<int, mixed>>
      */
-    public static function rules(?FinancialCycle $cycle): array
+    public static function rules(Group $group, ?FinancialCycle $cycle = null): array
     {
         $months = $cycle === null ? 120 : (int) $cycle->start_date->copy()->startOfMonth()->diffInMonths($cycle->end_date->copy()->startOfMonth()) + 1;
         $choice = fn (array $values) => ['required', Rule::in($values)];
+        $funds = collect(self::funds($group));
+        $generalFunds = $funds->where('full_only', true)->pluck('id')->all();
         $money = ['numeric', 'min:0', 'max:9999999999999'];
         $percentage = ['numeric', 'min:0', 'max:100'];
 
@@ -57,7 +80,14 @@ class ShareOutSettings
             'capital_scope' => $choice(['cycle_only', 'all_held']),
             'capital_policy' => $choice(['return_all', 'carry_forward', 'percentage']),
             'capital_percentage' => ['exclude_unless:settings.capital_policy,percentage', 'required', ...$percentage],
-            'savings_policy' => $choice(['return', 'keep']),
+            // The funds whose contributions are paid back; the others stay in the group.
+            'paid_funds' => ['present', 'array'],
+            'paid_funds.*.fund_id' => ['required', 'integer', 'distinct', Rule::in($funds->where('is_shares', false)->pluck('id')->all())],
+            'paid_funds.*.amount' => [...$choice(['full', 'remaining']), function (string $attribute, mixed $value, Closure $fail) use ($generalFunds): void {
+                if ($value === 'remaining' && in_array((int) request()->input(str_replace('.amount', '.fund_id', $attribute)), $generalFunds, true)) {
+                    $fail('The General fund can only be paid back in full: its expenses are already taken off the profit.');
+                }
+            }],
             'include_loan_penalties' => ['required', 'boolean'],
             'pool_policy' => $choice(['all', 'percentage', 'fixed']),
             'pool_value' => ['exclude_if:settings.pool_policy,all', 'required', ...$money, Rule::when(fn ($input) => data_get($input, 'settings.pool_policy') === 'percentage', ['max:100'])],

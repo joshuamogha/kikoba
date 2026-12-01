@@ -32,7 +32,10 @@ abstract class ShareOutSettingsRequest extends FormRequest
      */
     public function settings(): ?array
     {
-        return $this->validated('settings');
+        $settings = $this->validated('settings');
+
+        // With no fund ticked the list is left out of the validated data.
+        return $settings === null ? null : ['paid_funds' => [], ...$settings];
     }
 
     /**
@@ -49,7 +52,7 @@ abstract class ShareOutSettingsRequest extends FormRequest
         return [
             'settings' => ['required', 'array'],
             'save_as_template' => ['sometimes', 'boolean'],
-            ...ShareOutSettings::rules($cycle),
+            ...ShareOutSettings::rules($this->route('group'), $cycle),
         ];
     }
 
@@ -71,6 +74,13 @@ abstract class ShareOutSettingsRequest extends FormRequest
 
             if ($settings === null) {
                 $validator->errors()->add('settings', 'Choose the share out settings first.');
+
+                return;
+            }
+
+            // Settings saved before funds could be chosen would silently leave the savings out.
+            if (array_key_exists('savings_policy', $settings)) {
+                $validator->errors()->add('settings', 'The choice of funds to pay out is new. Open Settings and choose them.');
 
                 return;
             }

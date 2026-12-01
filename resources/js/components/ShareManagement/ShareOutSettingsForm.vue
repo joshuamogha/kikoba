@@ -9,6 +9,28 @@
                     <BaseSelect v-else-if="field.type === 'select'" v-model="modelValue[field.key]" :label="field.label" :options="field.options"
                         :error="error(field.key)" />
 
+                    <div v-else-if="field.type === 'funds'" class="mb-2">
+                        <label class="form-label d-block">{{ field.label }}</label>
+                        <div v-for="fund in funds" :key="fund.id" class="row align-items-center g-2 mb-1">
+                            <div class="col-md-6">
+                                <div class="form-check">
+                                    <input :id="`fund-${fund.id}`" type="checkbox" class="form-check-input" :checked="!!choice(fund)" :disabled="fund.is_shares"
+                                        @change="toggle(fund, $event.target.checked)" />
+                                    <label class="form-check-label" :for="`fund-${fund.id}`">{{ fund.name }}</label>
+                                </div>
+                                <div v-if="fund.is_shares" class="form-text mt-0">Set under Share capital, so it is not paid twice.</div>
+                            </div>
+                            <div v-if="choice(fund)" class="col-md-6">
+                                <select v-model="choice(fund).amount" class="form-select form-select-sm" :aria-label="`Amount for ${fund.name}`">
+                                    <option value="">Choose the amount...</option>
+                                    <option value="full">Full amount each member paid</option>
+                                    <option v-if="!fund.full_only" value="remaining">Share of what remains after expenses</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div v-if="error(field.key)" class="text-danger small">{{ error(field.key) }}</div>
+                    </div>
+
                     <div v-else-if="field.type === 'checks'" class="mb-2">
                         <label class="form-label d-block">{{ field.label }}</label>
                         <div v-for="option in field.options" :key="option.value" class="form-check form-check-inline">
@@ -42,11 +64,17 @@ export default {
         isLeader: { type: Boolean, default: false },
         // The group's template has none of the choices that belong to one cycle.
         templateOnly: { type: Boolean, default: false },
+        // The group's funds, to choose which are paid back.
+        funds: { type: Array, default: () => [] },
     },
 
     // Nothing is chosen in advance: the values come from the group's template or the share out being changed.
     fromSettings(settings) {
         const form = { ...(settings ?? {}) };
+
+        // Replaced by the choice of funds.
+        delete form.savings_policy;
+        form.paid_funds = (form.paid_funds ?? []).map((choice) => ({ ...choice }));
 
         CHECKS.forEach((key) => (form[key] = [...(form[key] ?? [])]));
         BOOLEANS.forEach((key) => (form[key] = form[key] === undefined ? "" : Number(form[key]) ? "1" : "0"));
@@ -87,7 +115,7 @@ export default {
                     ],
                 },
                 {
-                    title: "Capital and savings",
+                    title: "Capital and funds",
                     fields: [
                         { key: "share_valuation", label: "Share value", type: "select", options: options({ recorded: "The price paid for each purchase", fixed: "A fixed price" }) },
                         { key: "fixed_share_price", label: "Fixed price", type: "number", when: (form) => form.share_valuation === "fixed", help: "Purchases made at another price block approval: capital is never revalued." },
@@ -98,7 +126,7 @@ export default {
                             effects: { return_all: "Members get their capital back.", carry_forward: "Capital stays in the group as shares.", percentage: "Whole shares are returned, rounded down; the rest is carried forward." },
                         },
                         { key: "capital_percentage", label: "Percentage returned", type: "number", when: (form) => form.capital_policy === "percentage" },
-                        { key: "savings_policy", label: "Savings of the cycle", type: "select", options: options({ return: "Pay back", keep: "Keep in the group" }) },
+                        { key: "paid_funds", label: "Funds paid out", type: "funds", wide: true, help: "Ticked funds are added to the payout: contributions of this cycle up to the cutoff. Unticked funds stay in the group." },
                     ],
                 },
                 {
@@ -146,6 +174,16 @@ export default {
     },
 
     methods: {
+        choice(fund) {
+            return this.modelValue.paid_funds.find((choice) => Number(choice.fund_id) === fund.id);
+        },
+
+        toggle(fund, ticked) {
+            const others = this.modelValue.paid_funds.filter((choice) => Number(choice.fund_id) !== fund.id);
+
+            this.modelValue.paid_funds = ticked ? [...others, { fund_id: fund.id, amount: "" }] : others;
+        },
+
         visible(field) {
             return !field.when || field.when(this.modelValue);
         },
