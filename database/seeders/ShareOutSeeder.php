@@ -56,12 +56,12 @@ class ShareOutSeeder extends Seeder
 
             foreach ($shareOut->memberShareOuts()->orderBy('id')->get() as $row) {
                 $row->update([
-                    'amount_paid' => $row->net_payable,
+                    'amount_paid' => $row->payout_amount,
                     'status' => MemberShareOut::PAID,
                     'paid_at' => '2025-12-27 11:00:00',
                 ]);
 
-                if ((float) $row->net_payable <= 0) {
+                if ((float) $row->payout_amount <= 0) {
                     continue;
                 }
 
@@ -71,7 +71,7 @@ class ShareOutSeeder extends Seeder
                     'member_share_out_id' => $row->id,
                     'payment_number' => sprintf('%s-SOP-2025-%04d', $code, ++$paymentSequence),
                     'payment_date' => '2025-12-27',
-                    'amount' => $row->net_payable,
+                    'amount' => $row->payout_amount,
                     'payment_method_id' => $methodId,
                     'external_reference' => $reference,
                     'status' => 'paid',
@@ -95,7 +95,7 @@ class ShareOutSeeder extends Seeder
                 ->map(fn (int $id) => ['fund_id' => $id, 'amount' => 'full'])->all(),
             'include_loan_penalties' => false, 'pool_policy' => 'all',
             'reserve_policy' => 'none', 'loan_policy' => 'deduct', 'loan_components' => ['penalty', 'interest', 'principal'],
-            'loan_order' => 'oldest_first', 'offset_limit' => 'full', 'rounding' => 'largest_remainder',
+            'loan_order' => 'oldest_first', 'offset_limit' => 'full', 'rounding' => 'largest_remainder', 'payout_rounding' => 'none',
             'preparer_roles' => ShareOutSettings::ROLES, 'approver_roles' => ShareOutSettings::ROLES, 'separate_approver' => false,
             'allow_partial_payouts' => true,
         ];

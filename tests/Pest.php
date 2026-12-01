@@ -296,7 +296,7 @@ function shareOutSettings(array $overrides = []): array
             ->map(fn (int $id) => ['fund_id' => $id, 'amount' => 'full'])->all(),
         'include_loan_penalties' => false, 'pool_policy' => 'all',
         'reserve_policy' => 'none', 'loan_policy' => 'deduct', 'loan_components' => ['penalty', 'interest', 'principal'],
-        'loan_order' => 'oldest_first', 'offset_limit' => 'full', 'rounding' => 'largest_remainder',
+        'loan_order' => 'oldest_first', 'offset_limit' => 'full', 'rounding' => 'largest_remainder', 'payout_rounding' => 'none',
         'preparer_roles' => ['Chairperson', 'Treasurer'], 'approver_roles' => ['Chairperson', 'Treasurer'], 'separate_approver' => false,
         'allow_partial_payouts' => true,
         ...$overrides,

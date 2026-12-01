@@ -226,10 +226,11 @@ class ShareOutController extends Controller
                 $check('Capital returned + carried forward = capital settled', $sum('share_value') + $sum('capital_carried'), Money::cents($shareOut->total_share_value) + Money::cents($shareOut->total_capital_carried)),
                 $check('Profit allocated + undistributed = profit pool', $sum('profit_amount') + Money::cents($shareOut->undistributed_profit), Money::cents($shareOut->distributable_profit)),
                 $check('Shared income given out + undistributed = income to share', $sum('shared_income') + Money::cents($shareOut->undistributed_income), Money::cents($shareOut->total_shared_income)),
+                $check('Net payable + rounding difference = amount to pay', $sum('net_payable') + Money::cents($shareOut->rounding_difference), $sum('payout_amount')),
                 $check('Net payout + loan and fine deductions = gross entitlement', $sum('net_payable') + $sum('loan_deduction') + $sum('fine_deduction'), $sum('total_savings') + $sum('share_value') + $sum('profit_amount') + $sum('other_entitlements') + $sum('shared_income')),
             ],
             'cash_available' => (float) $cash->handle($shareOut->group, null, null, null)['balance'],
-            'unpaid' => $shareOut->status === ShareOut::REVERSED ? 0.0 : ($sum('net_payable') - $sum('amount_paid')) / 100,
+            'unpaid' => $shareOut->status === ShareOut::REVERSED ? 0.0 : ($sum('payout_amount') - $sum('amount_paid')) / 100,
         ];
     }
 

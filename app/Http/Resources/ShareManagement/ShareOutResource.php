@@ -68,6 +68,8 @@ class ShareOutResource extends JsonResource
                 'expenses' => (float) $this->total_expenses,
                 'distributable_profit' => (float) $this->distributable_profit,
                 'distributable' => (float) $this->total_distributable,
+                'payout' => (float) $this->total_payout,
+                'rounding_difference' => (float) $this->rounding_difference,
                 'computed_surplus' => (float) $this->computed_surplus,
                 'reserve' => (float) $this->reserve_amount,
                 'undistributed' => (float) $this->undistributed_profit,

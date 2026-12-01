@@ -160,7 +160,7 @@ test('the shared income is posted, reconciled and can be paid', function () {
 
     $response = $this->getJson(route('groups.share-outs.show', [$this->group, $shareOut]))->assertOk();
 
-    expect(collect($response->json('reconciliation.checks'))->pluck('ok')->all())->toBe([true, true, true, true])
+    expect(collect($response->json('reconciliation.checks'))->pluck('ok')->all())->toBe([true, true, true, true, true])
         ->and($response->json('reconciliation.unpaid'))->toEqual(900);
 
     $this->postJson(route('groups.share-outs.payments.store', [$this->group, $shareOut]), [

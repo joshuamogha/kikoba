@@ -39,7 +39,7 @@ class ShareOutPaymentController extends Controller
 
             // Lock the row so two payments recorded at once cannot pay more than is owed.
             $row = MemberShareOut::query()->lockForUpdate()->findOrFail($request->integer('member_share_out_id'));
-            $balance = Money::cents($row->net_payable) - Money::cents($row->amount_paid);
+            $balance = Money::cents($row->payout_amount) - Money::cents($row->amount_paid);
             $amount = Money::cents($request->input('amount'));
 
             if ($shareOut->settings !== null && ! $shareOut->settings['allow_partial_payouts'] && $amount < $balance) {
@@ -76,7 +76,7 @@ class ShareOutPaymentController extends Controller
             $recordPayment->handle($payment, $request->user());
 
             $paid = Money::cents($row->amount_paid) + $amount;
-            $settled = $paid >= Money::cents($row->net_payable);
+            $settled = $paid >= Money::cents($row->payout_amount);
 
             $row->update([
                 'amount_paid' => Money::decimal($paid),

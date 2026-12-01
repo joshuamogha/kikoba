@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['share_out_id', 'group_member_id', 'total_savings', 'number_of_shares', 'share_value', 'capital_carried', 'profit_weight', 'blocked_reason', 'breakdown', 'profit_amount', 'other_entitlements', 'shared_income', 'outstanding_loan', 'loan_deduction', 'outstanding_fines', 'fine_deduction', 'other_deductions', 'net_payable', 'amount_paid', 'status', 'paid_at'])]
+#[Fillable(['share_out_id', 'group_member_id', 'total_savings', 'number_of_shares', 'share_value', 'capital_carried', 'profit_weight', 'blocked_reason', 'breakdown', 'profit_amount', 'other_entitlements', 'shared_income', 'outstanding_loan', 'loan_deduction', 'outstanding_fines', 'fine_deduction', 'other_deductions', 'net_payable', 'payout_amount', 'amount_paid', 'status', 'paid_at'])]
 class MemberShareOut extends Model
 {
     /** @use HasFactory<MemberShareOutFactory> */
@@ -64,6 +64,7 @@ class MemberShareOut extends Model
             'fine_deduction' => 'decimal:2',
             'other_deductions' => 'decimal:2',
             'net_payable' => 'decimal:2',
+            'payout_amount' => 'decimal:2',
             'amount_paid' => 'decimal:2',
         ];
     }

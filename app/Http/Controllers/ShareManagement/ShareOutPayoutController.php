@@ -31,11 +31,11 @@ class ShareOutPayoutController extends Controller
             ->when(! Gate::allows('manageShareOuts', $group), fn ($rows) => $rows->whereHas('groupMember', fn ($member) => $member->where('user_id', $request->user()->id)));
 
         $totals = $query->clone()->toBase()
-            ->selectRaw('coalesce(sum(net_payable), 0) as net, coalesce(sum(amount_paid), 0) as paid, coalesce(sum(capital_carried), 0) as carried')
+            ->selectRaw('coalesce(sum(payout_amount), 0) as net, coalesce(sum(amount_paid), 0) as paid, coalesce(sum(capital_carried), 0) as carried')
             ->first();
 
         $rows = $query
-            ->when($request->boolean('unpaid'), fn ($rows) => $rows->whereColumn('amount_paid', '<', 'net_payable'))
+            ->when($request->boolean('unpaid'), fn ($rows) => $rows->whereColumn('amount_paid', '<', 'payout_amount'))
             ->with(['groupMember', 'shareOut.financialCycle:id,name'])
             ->orderByDesc('share_out_id')
             ->orderBy('group_member_id')

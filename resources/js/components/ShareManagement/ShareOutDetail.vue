@@ -19,6 +19,9 @@
                 <a :href="`/groups/${groupId}/share-outs`" class="btn btn-outline-secondary">
                     <i class="bi bi-arrow-left"></i> All share outs
                 </a>
+                <a :href="`${base}/distribution-report`" target="_blank" class="btn btn-outline-primary">
+                    <i class="bi bi-file-earmark-bar-graph"></i> Distribution report
+                </a>
                 <div class="btn-group">
                     <a v-for="format in ['xlsx', 'pdf', 'csv']" :key="format" :href="`${base}/export?format=${format}`" class="btn btn-outline-secondary"
                         :target="format === 'pdf' ? '_blank' : null">
@@ -136,6 +139,7 @@
                                 <th class="text-end">Fines owed</th>
                                 <th class="text-end">Fines deducted</th>
                                 <th class="text-end">Net payable</th>
+                                <th class="text-end">To pay (rounded)</th>
                                 <th class="text-end">Paid</th>
                                 <th>Status</th>
                                 <th v-if="canManage && shareOut.status === 'posted'">Action</th>
@@ -170,7 +174,8 @@
                                     <td class="text-end">{{ money(row.loan_deduction) }}</td>
                                     <td class="text-end">{{ money(row.outstanding_fines) }}</td>
                                     <td class="text-end">{{ money(row.fine_deduction) }}</td>
-                                    <td class="text-end fw-semibold">{{ money(row.net_payable) }}</td>
+                                    <td class="text-end">{{ money(row.net_payable) }}</td>
+                                    <td class="text-end fw-semibold">{{ money(row.payout_amount) }}</td>
                                     <td class="text-end">{{ money(row.amount_paid) }}</td>
                                     <td>
                                         <StatusBadge :status="row.status" />
@@ -187,7 +192,7 @@
                                     <td colspan="2" class="ps-4 text-muted">
                                         <i class="bi bi-arrow-return-right"></i> {{ payment.payment_number }}
                                     </td>
-                                    <td colspan="10">
+                                    <td colspan="11">
                                         {{ payment.payment_date }} &middot; {{ payment.method }}
                                         <span v-if="payment.reference" class="text-muted">&middot; {{ payment.reference }}</span>
                                     </td>
@@ -203,7 +208,7 @@
                                 </tr>
                             </template>
                             <tr v-if="!shareOut.members.length">
-                                <td :colspan="16" class="text-center text-muted py-4">
+                                <td :colspan="17" class="text-center text-muted py-4">
                                     {{ canManage ? "No members in this share out." : "You are not part of this share out." }}
                                 </td>
                             </tr>
@@ -342,6 +347,7 @@ export default {
                 this.shareOut.payout_date && `Payout planned ${this.shareOut.payout_date}`,
                 `Profit: ${words(settings.profit_method)}`,
                 `Capital: ${words(settings.capital_policy)}`,
+                `Payout rounding: ${words(settings.payout_rounding ?? "none")}`,
                 `Loans: ${words(settings.loan_policy)}`,
                 `Income shared equally: ${(settings.equal_income_categories ?? []).map((id) => this.incomeTypes.find((type) => type.value === Number(id))?.label).join(", ") || "none"}`,
                 `Funds paid out: ${(settings.paid_funds ?? []).map((choice) => this.funds.find((fund) => fund.id === Number(choice.fund_id))?.name).join(", ") || "none"}`,
@@ -356,6 +362,8 @@ export default {
                 { label: "Other funds", value: totals.other_funds },
                 { label: "Income shared equally", value: totals.shared_income },
                 { label: "Undistributed shared income", value: totals.undistributed_income },
+                { label: "Rounding difference", value: totals.rounding_difference },
+                { label: "Amount to pay", value: totals.payout },
                 { label: "Share value", value: totals.share_value },
                 { label: "Profit to share", value: totals.distributable_profit },
                 { label: "To distribute", value: totals.distributable },

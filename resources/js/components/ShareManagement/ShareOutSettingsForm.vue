@@ -154,6 +154,15 @@ export default {
                         { key: "pool_policy", label: "Profit to share", type: "select", options: options({ all: "All that is left", percentage: "A percentage of it", fixed: "A fixed amount" }) },
                         { key: "pool_value", label: "Pool amount or percentage", type: "number", when: (form) => ["fixed", "percentage"].includes(form.pool_policy) },
                         { key: "rounding", label: "Cents left over", type: "select", options: options({ largest_remainder: "Give to the largest remainders", retain: "Keep as undistributed" }) },
+                        {
+                            key: "payout_rounding", label: "Round each payout to a whole number", type: "select",
+                            options: options({ none: "No, keep the cents", nearest: "To the nearest whole number", down: "Down to the whole number" }),
+                            effects: {
+                                none: "Members are paid the exact net payable.",
+                                nearest: "For example 25,304,895.75 is paid as 25,304,896. The total can differ from the pool by a few units; the difference is shown.",
+                                down: "The group never pays more than it worked out.",
+                            },
+                        },
                         { key: "manual_surplus", label: "Surplus entered by hand (optional)", type: "number", when: () => this.isLeader, help: "Replaces the surplus worked out from the records, which is still shown next to it. Leave out income that is ticked to be shared equally." },
                         { key: "manual_surplus_reason", label: "Why, and which records support it", type: "text", wide: true, when: (form) => this.isLeader && !!form.manual_surplus },
                     ],

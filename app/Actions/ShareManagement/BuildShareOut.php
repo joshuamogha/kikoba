@@ -140,6 +140,7 @@ class BuildShareOut
                 'fine_deduction' => Money::decimal($fineDeduction),
                 'other_deductions' => '0.00',
                 'net_payable' => Money::decimal($gross - $loanDeduction - $fineDeduction),
+                'payout_amount' => Money::decimal(Money::roundToWhole($gross - $loanDeduction - $fineDeduction, $settings['payout_rounding'] ?? 'none')),
                 'blocked_reason' => $settings['loan_policy'] === 'require_repayment' && $loanOwed > 0
                     ? 'The loan of '.number_format($loanOwed / 100, 2).' must be repaid before payout.'
                     : null,
@@ -188,6 +189,8 @@ class BuildShareOut
                 'distributable_profit' => Money::decimal($pool),
                 'undistributed_profit' => Money::decimal($pool - $allocated),
                 'total_distributable' => $total('net_payable'),
+                'total_payout' => $total('payout_amount'),
+                'rounding_difference' => Money::decimal(array_sum(array_map(fn (array $row) => Money::cents($row['payout_amount']) - Money::cents($row['net_payable']), $rows))),
             ],
             'members' => $rows,
             'posting' => $posting,

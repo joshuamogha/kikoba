@@ -25,7 +25,7 @@
                         <tr>
                             <th>Share out</th>
                             <th>Member</th>
-                            <th class="text-end">Net payable</th>
+                            <th class="text-end">To pay</th>
                             <th class="text-end">Paid</th>
                             <th class="text-end">Unpaid</th>
                             <th class="text-end">Capital carried forward</th>
@@ -39,7 +39,7 @@
                                 <div class="small text-muted">{{ row.share_out.cycle }}</div>
                             </td>
                             <td>{{ row.member.name }}<div class="small text-muted">{{ row.member.member_number }}</div></td>
-                            <td class="text-end">{{ money(row.net_payable) }}</td>
+                            <td class="text-end">{{ money(row.payout_amount) }}</td>
                             <td class="text-end">{{ money(row.amount_paid) }}</td>
                             <td class="text-end fw-semibold">{{ money(row.balance) }}</td>
                             <td class="text-end">{{ money(row.capital_carried) }}</td>

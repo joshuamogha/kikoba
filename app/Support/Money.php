@@ -23,6 +23,18 @@ class Money
     }
 
     /**
+     * An amount in cents made a whole number of the currency: 'nearest' (halves go up), 'down', or 'none'.
+     */
+    public static function roundToWhole(int $cents, string $mode): int
+    {
+        return match ($mode) {
+            'nearest' => intdiv($cents + 50, 100) * 100,
+            'down' => intdiv($cents, 100) * 100,
+            default => $cents,
+        };
+    }
+
+    /**
      * A percentage of an amount in cents, rounded down.
      */
     public static function percentage(int $cents, string|int|float $percentage): int

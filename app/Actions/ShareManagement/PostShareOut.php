@@ -65,7 +65,7 @@ class PostShareOut
             $shareOut->record('posted', $poster);
 
             // Members who are owed nothing in cash need no payment.
-            $shareOut->memberShareOuts()->where('net_payable', 0)->update(['status' => MemberShareOut::PAID]);
+            $shareOut->memberShareOuts()->where('payout_amount', 0)->update(['status' => MemberShareOut::PAID]);
             $shareOut->refreshPayoutStatus();
 
             return null;

@@ -25,7 +25,7 @@ class BuildShareOutExport
             ->with(['groupMember', 'shareOutPayments' => fn ($payments) => $payments->orderBy('payment_date')->orderBy('id')])
             ->orderBy('group_member_id')
             ->get();
-        $unpaid = $rows->sum(fn (MemberShareOut $row) => Money::cents($row->net_payable) - Money::cents($row->amount_paid));
+        $unpaid = $rows->sum(fn (MemberShareOut $row) => Money::cents($row->payout_amount) - Money::cents($row->amount_paid));
         $cycle = $shareOut->financialCycle;
 
         $details = [
@@ -50,6 +50,8 @@ class BuildShareOutExport
             ['Profit pool', (float) $shareOut->distributable_profit],
             ['Undistributed profit', (float) $shareOut->undistributed_profit],
             ['Net payable to members', (float) $shareOut->total_distributable],
+            ['Rounding difference', (float) $shareOut->rounding_difference],
+            ['Amount to pay', (float) $shareOut->total_payout],
             ['Unpaid', $unpaid / 100],
         ];
 
@@ -70,8 +72,9 @@ class BuildShareOutExport
             'loans' => ['label' => 'Loan deducted', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->loan_deduction],
             'fines' => ['label' => 'Fines deducted', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->fine_deduction],
             'net' => ['label' => 'Net payable', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->net_payable],
+            'payout' => ['label' => 'Rounded payable', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->payout_amount],
             'paid' => ['label' => 'Paid', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->amount_paid],
-            'unpaid' => ['label' => 'Unpaid', 'amount' => true, 'value' => fn (MemberShareOut $row) => (Money::cents($row->net_payable) - Money::cents($row->amount_paid)) / 100],
+            'unpaid' => ['label' => 'Unpaid', 'amount' => true, 'value' => fn (MemberShareOut $row) => (Money::cents($row->payout_amount) - Money::cents($row->amount_paid)) / 100],
         ];
 
         $sections = [

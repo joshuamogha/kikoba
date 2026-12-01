@@ -189,7 +189,7 @@ test('the page reconciles the figures and shows the cash against what is unpaid'
 
     $response = $this->getJson(route('groups.share-outs.show', [$this->group, $shareOut]))->assertOk();
 
-    expect(collect($response->json('reconciliation.checks'))->pluck('ok')->all())->toBe([true, true, true, true])
+    expect(collect($response->json('reconciliation.checks'))->pluck('ok')->all())->toBe([true, true, true, true, true])
         // 500,000 for the other member, and 500,000 less the loan and fine for the borrower.
         ->and($response->json('reconciliation.unpaid'))->toEqual(695000)
         ->and($response->json('reconciliation.cash_available'))->toEqual(700000);

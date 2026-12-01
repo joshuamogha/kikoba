@@ -41,6 +41,7 @@
                             <th class="text-end">Profit</th>
                             <th class="text-end">Deducted</th>
                             <th class="text-end">Net payable</th>
+                            <th class="text-end">To pay</th>
                             <th class="text-end">Paid</th>
                             <th>Status</th>
                         </tr>
@@ -58,11 +59,12 @@
                             <td class="text-end">{{ money(item.profit) }}</td>
                             <td class="text-end">{{ money(item.gross - item.net_payable) }}</td>
                             <td class="text-end">{{ money(item.net_payable) }}</td>
+                            <td class="text-end">{{ money(item.payout_amount) }}</td>
                             <td class="text-end">{{ money(item.amount_paid) }}</td>
                             <td><StatusBadge :status="item.status" /></td>
                         </tr>
                         <tr v-if="!items.length">
-                            <td colspan="14" class="text-center text-muted py-4">{{ emptyMessage }}</td>
+                            <td colspan="15" class="text-center text-muted py-4">{{ emptyMessage }}</td>
                         </tr>
                     </tbody>
                 </table>

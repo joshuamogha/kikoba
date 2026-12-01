@@ -22,6 +22,7 @@ class MemberShareOutFactory extends Factory
             'share_out_id' => ShareOut::factory(),
             'total_savings' => 100000,
             'net_payable' => 100000,
+            'payout_amount' => 100000,
             'amount_paid' => 0,
             'status' => MemberShareOut::PENDING,
         ];

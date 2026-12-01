@@ -43,6 +43,7 @@ use App\Http\Controllers\ShareManagement\MemberShareOutListController;
 use App\Http\Controllers\ShareManagement\MemberShareTransactionListController;
 use App\Http\Controllers\ShareManagement\ShareAdjustmentController;
 use App\Http\Controllers\ShareManagement\ShareOutController;
+use App\Http\Controllers\ShareManagement\ShareOutDistributionReportController;
 use App\Http\Controllers\ShareManagement\ShareOutExportController;
 use App\Http\Controllers\ShareManagement\ShareOutListController;
 use App\Http\Controllers\ShareManagement\ShareOutPaymentController;
@@ -218,6 +219,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::patch('share-outs/{share_out}/post', [ShareOutController::class, 'post'])->name('share-outs.post');
         Route::patch('share-outs/{share_out}/withdraw', [ShareOutController::class, 'withdraw'])->name('share-outs.withdraw');
         Route::patch('share-outs/{share_out}/reverse', [ShareOutController::class, 'reverse'])->name('share-outs.reverse');
+        Route::get('share-outs/{share_out}/distribution-report', [ShareOutDistributionReportController::class, 'show'])->name('share-outs.distribution-report');
         Route::get('share-outs/{share_out}/export', [ShareOutExportController::class, 'show'])->name('share-outs.export');
         Route::patch('share-outs/{share_out}/payments/{share_out_payment}/reverse', [ShareOutPaymentController::class, 'reverse'])->name('share-outs.payments.reverse');
         Route::get('share-out-payouts', [ShareOutPayoutController::class, 'index'])->name('share-outs.payouts');

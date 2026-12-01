@@ -119,6 +119,8 @@ class ShareOutSettings
             'offset_limit' => ['exclude_unless:settings.loan_policy,deduct', ...$choice(['full', 'fixed', 'percentage'])],
             'offset_value' => ['exclude_unless:settings.loan_policy,deduct', 'exclude_if:settings.offset_limit,full', 'required', ...$money, Rule::when(fn ($input) => data_get($input, 'settings.offset_limit') === 'percentage', ['max:100'])],
             'rounding' => $choice(['largest_remainder', 'retain']),
+            // What each member is paid is made a whole number; the exact net payable is kept beside it.
+            'payout_rounding' => $choice(['none', 'nearest', 'down']),
             'preparer_roles' => ['required', 'array', 'min:1'],
             'preparer_roles.*' => [Rule::in(self::ROLES)],
             'approver_roles' => ['required', 'array', 'min:1'],

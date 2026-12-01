@@ -52,8 +52,9 @@ class MemberShareOutResource extends JsonResource
             'fine_deduction' => (float) $this->fine_deduction,
             'other_deductions' => (float) $this->other_deductions,
             'net_payable' => (float) $this->net_payable,
+            'payout_amount' => (float) $this->payout_amount,
             'amount_paid' => (float) $this->amount_paid,
-            'balance' => (float) $this->net_payable - (float) $this->amount_paid,
+            'balance' => round((float) $this->payout_amount - (float) $this->amount_paid, 2),
             'status' => $this->status,
             'paid_at' => $this->paid_at?->toDateString(),
             'payments' => $this->whenLoaded('shareOutPayments', fn () => $this->shareOutPayments->map(fn ($payment) => [
