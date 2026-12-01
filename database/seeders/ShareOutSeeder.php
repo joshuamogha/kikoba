@@ -91,7 +91,7 @@ class ShareOutSeeder extends Seeder
         return [
             'cutoff_date' => $cycle->end_date->toDateString(), 'profit_method' => 'paid_shares', 'share_scope' => 'cycle_only',
             'eligible_statuses' => ['active'], 'minimum_shares' => 0, 'share_valuation' => 'recorded', 'capital_scope' => 'cycle_only',
-            'capital_policy' => 'return_all', 'paid_funds' => GroupFund::query()->where('group_id', $cycle->group_id)->where('code', 'SAV')->pluck('id')
+            'capital_policy' => 'return_all', 'equal_income_categories' => [], 'paid_funds' => GroupFund::query()->where('group_id', $cycle->group_id)->where('code', 'SAV')->pluck('id')
                 ->map(fn (int $id) => ['fund_id' => $id, 'amount' => 'full'])->all(),
             'include_loan_penalties' => false, 'pool_policy' => 'all',
             'reserve_policy' => 'none', 'loan_policy' => 'deduct', 'loan_components' => ['penalty', 'interest', 'principal'],

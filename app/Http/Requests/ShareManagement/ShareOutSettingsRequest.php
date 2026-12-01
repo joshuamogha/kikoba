@@ -34,8 +34,8 @@ abstract class ShareOutSettingsRequest extends FormRequest
     {
         $settings = $this->validated('settings');
 
-        // With no fund ticked the list is left out of the validated data.
-        return $settings === null ? null : ['paid_funds' => [], ...$settings];
+        // With nothing ticked a list is left out of the validated data.
+        return $settings === null ? null : ['paid_funds' => [], 'equal_income_categories' => [], ...$settings];
     }
 
     /**

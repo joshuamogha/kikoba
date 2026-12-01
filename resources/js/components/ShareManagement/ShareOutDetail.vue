@@ -126,6 +126,7 @@
                                 <th>Member</th>
                                 <th class="text-end">Savings</th>
                                 <th class="text-end">Other funds</th>
+                                <th class="text-end">Income share</th>
                                 <th class="text-end">Shares</th>
                                 <th class="text-end">Capital back</th>
                                 <th class="text-end">Carried forward</th>
@@ -153,6 +154,7 @@
                                     </td>
                                     <td class="text-end">{{ money(row.savings) }}</td>
                                     <td class="text-end">{{ money(row.other_entitlements) }}</td>
+                                    <td class="text-end">{{ money(row.shared_income) }}</td>
                                     <td class="text-end">
                                         {{ row.shares }}
                                         <div v-if="shareOut.settings?.profit_method === 'average_monthly_shares'" class="small text-muted">average {{ row.breakdown?.qualifying_shares }}</div>
@@ -182,7 +184,7 @@
                                     <td colspan="2" class="ps-4 text-muted">
                                         <i class="bi bi-arrow-return-right"></i> {{ payment.payment_number }}
                                     </td>
-                                    <td colspan="9">
+                                    <td colspan="10">
                                         {{ payment.payment_date }} &middot; {{ payment.method }}
                                         <span v-if="payment.reference" class="text-muted">&middot; {{ payment.reference }}</span>
                                     </td>
@@ -198,7 +200,7 @@
                                 </tr>
                             </template>
                             <tr v-if="!shareOut.members.length">
-                                <td :colspan="15" class="text-center text-muted py-4">
+                                <td :colspan="16" class="text-center text-muted py-4">
                                     {{ canManage ? "No members in this share out." : "You are not part of this share out." }}
                                 </td>
                             </tr>
@@ -233,7 +235,7 @@
             </template>
             <template v-slot:body>
                 <div v-if="errors.settings" class="text-danger small">{{ errors.settings[0] }}</div>
-                <ShareOutSettingsForm :model-value="editing" :errors="errors" :is-leader="isLeader" :funds="funds" />
+                <ShareOutSettingsForm :model-value="editing" :errors="errors" :is-leader="isLeader" :funds="funds" :income-types="incomeTypes" />
                 <div v-if="isLeader" class="form-check">
                     <input id="save-template" v-model="saveAsTemplate" type="checkbox" class="form-check-input" />
                     <label class="form-check-label" for="save-template">Save these settings as the group's template</label>
@@ -284,6 +286,7 @@ export default {
         canManage: { type: Boolean, default: false },
         isLeader: { type: Boolean, default: false },
         funds: { type: Array, default: () => [] },
+        incomeTypes: { type: Array, default: () => [] },
         paymentMethods: { type: Array, default: () => [] },
     },
 
@@ -337,6 +340,7 @@ export default {
                 `Profit: ${words(settings.profit_method)}`,
                 `Capital: ${words(settings.capital_policy)}`,
                 `Loans: ${words(settings.loan_policy)}`,
+                `Income shared equally: ${(settings.equal_income_categories ?? []).map((id) => this.incomeTypes.find((type) => type.value === Number(id))?.label).join(", ") || "none"}`,
                 `Funds paid out: ${(settings.paid_funds ?? []).map((choice) => this.funds.find((fund) => fund.id === Number(choice.fund_id))?.name).join(", ") || "none"}`,
                 settings.manual_surplus && `Surplus entered by hand: ${settings.manual_surplus_reason}`,
             ].filter(Boolean);
@@ -347,6 +351,8 @@ export default {
             return [
                 { label: "Total savings", value: totals.savings },
                 { label: "Other funds", value: totals.other_funds },
+                { label: "Income shared equally", value: totals.shared_income },
+                { label: "Undistributed shared income", value: totals.undistributed_income },
                 { label: "Share value", value: totals.share_value },
                 { label: "Profit to share", value: totals.distributable_profit },
                 { label: "To distribute", value: totals.distributable },

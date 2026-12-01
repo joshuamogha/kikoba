@@ -82,7 +82,7 @@
                         The share out is created as a draft and nothing is recorded until it is approved.
                     </p>
                     <div v-if="errors.settings" class="text-danger small">{{ errors.settings[0] }}</div>
-                    <ShareOutSettingsForm :model-value="settings" :errors="errors" :is-leader="isLeader" :funds="funds" />
+                    <ShareOutSettingsForm :model-value="settings" :errors="errors" :is-leader="isLeader" :funds="funds" :income-types="incomeTypes" />
                     <div v-if="isLeader" class="form-check">
                         <input id="save-template" v-model="saveAsTemplate" type="checkbox" class="form-check-input" />
                         <label class="form-check-label" for="save-template">Save these settings as the group's template</label>
@@ -107,6 +107,7 @@ export default {
         template: { type: Object, default: null },
         isLeader: { type: Boolean, default: false },
         funds: { type: Array, default: () => [] },
+        incomeTypes: { type: Array, default: () => [] },
     },
 
     data() {

@@ -43,6 +43,9 @@ class MemberShareOutResource extends JsonResource
             'breakdown' => $this->breakdown,
             'profit' => (float) $this->profit_amount,
             'other_entitlements' => (float) $this->other_entitlements,
+            'shared_income' => (float) $this->shared_income,
+            // Everything the member is entitled to, before deductions.
+            'gross' => round((float) $this->share_value + (float) $this->total_savings + (float) $this->other_entitlements + (float) $this->shared_income + (float) $this->profit_amount, 2),
             'outstanding_loan' => (float) $this->outstanding_loan,
             'loan_deduction' => (float) $this->loan_deduction,
             'outstanding_fines' => (float) $this->outstanding_fines,

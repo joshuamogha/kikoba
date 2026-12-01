@@ -292,7 +292,7 @@ function shareOutSettings(array $overrides = []): array
         'cutoff_date' => '2025-12-31', 'profit_method' => 'paid_shares', 'share_scope' => 'cycle_only',
         'eligible_statuses' => ['active'], 'minimum_shares' => 0, 'share_valuation' => 'recorded', 'capital_scope' => 'cycle_only',
         'capital_policy' => 'return_all', // Savings are paid back when the group has a Savings fund.
-        'paid_funds' => GroupFund::query()->where('group_id', test()->group->id)->where('code', 'SAV')->pluck('id')
+        'equal_income_categories' => [], 'paid_funds' => GroupFund::query()->where('group_id', test()->group->id)->where('code', 'SAV')->pluck('id')
             ->map(fn (int $id) => ['fund_id' => $id, 'amount' => 'full'])->all(),
         'include_loan_penalties' => false, 'pool_policy' => 'all',
         'reserve_policy' => 'none', 'loan_policy' => 'deduct', 'loan_components' => ['penalty', 'interest', 'principal'],

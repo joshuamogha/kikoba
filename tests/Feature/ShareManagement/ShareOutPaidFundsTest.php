@@ -129,7 +129,7 @@ test('a member left out of the profit still gets the funds back, and deductions 
 
     $reconciliation = $this->getJson(route('groups.share-outs.show', [$this->group, $shareOut]))->json('reconciliation.checks');
 
-    expect(collect($reconciliation)->pluck('ok')->all())->toBe([true, true, true]);
+    expect(collect($reconciliation)->pluck('ok')->all())->toBe([true, true, true, true]);
 });
 
 test('the shares fund, the general fund less expenses and another group fund cannot be chosen', function (string $fund, string $amount, string $field) {

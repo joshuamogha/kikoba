@@ -43,6 +43,8 @@ class BuildShareOutExport
             ['Capital carried forward', (float) $shareOut->total_capital_carried],
             ['Savings returned', (float) $shareOut->total_savings],
             ['Other funds paid back', (float) $shareOut->total_other_entitlements],
+            ['Income shared equally', (float) $shareOut->total_shared_income],
+            ['Undistributed shared income', (float) $shareOut->undistributed_income],
             ['Surplus from the records', (float) $shareOut->computed_surplus],
             ['Reserve', (float) $shareOut->reserve_amount],
             ['Profit pool', (float) $shareOut->distributable_profit],
@@ -59,6 +61,7 @@ class BuildShareOutExport
             'carried' => ['label' => 'Carried forward', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->capital_carried],
             'savings' => ['label' => 'Savings', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->total_savings],
             'other' => ['label' => 'Other funds', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->other_entitlements],
+            'income' => ['label' => 'Income share', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->shared_income],
             'profit' => ['label' => 'Profit', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->profit_amount],
             'loans' => ['label' => 'Loan deducted', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->loan_deduction],
             'fines' => ['label' => 'Fines deducted', 'amount' => true, 'value' => fn (MemberShareOut $row) => (float) $row->fine_deduction],
@@ -69,7 +72,7 @@ class BuildShareOutExport
 
         $sections = [
             $this->pairs('Share out', $details),
-            $this->pairs('Rules chosen', $this->rules($shareOut->settings, $shareOut->group->groupFunds()->pluck('name', 'id')->all())),
+            $this->pairs('Rules chosen', $this->rules($shareOut->settings, $shareOut->group->groupFunds()->pluck('name', 'id')->all(), $shareOut->group->incomeCategories()->pluck('name', 'id')->all())),
             $this->pairs('Group totals', $totals),
         ];
 
@@ -98,17 +101,19 @@ class BuildShareOutExport
     /**
      * @param  array<string, mixed>|null  $settings
      * @param  array<int, string>  $fundNames
+     * @param  array<int, string>  $incomeNames
      * @return array<int, array{0: string, 1: string}>
      */
-    private function rules(?array $settings, array $fundNames): array
+    private function rules(?array $settings, array $fundNames, array $incomeNames): array
     {
         if ($settings === null) {
             return [['Settings', 'Made before settings were recorded']];
         }
 
         return collect($settings)->map(fn (mixed $value, string $key) => [
-            Str::ucfirst(str_replace('_', ' ', $key)),
+            $key === 'equal_income_categories' ? 'Income shared equally' : Str::ucfirst(str_replace('_', ' ', $key)),
             match (true) {
+                $key === 'equal_income_categories' => collect($value)->map(fn (int|string $id) => $incomeNames[$id] ?? "Type {$id}")->implode(', ') ?: 'None',
                 $key === 'paid_funds' => collect($value)
                     ->map(fn (array $choice) => ($fundNames[$choice['fund_id']] ?? "Fund {$choice['fund_id']}").($choice['amount'] === 'full' ? ' (in full)' : ' (what remains)'))
                     ->implode(', ') ?: 'None',

@@ -53,7 +53,7 @@
 const yesNo = [{ value: "1", label: "Yes" }, { value: "0", label: "No" }];
 const options = (map) => Object.entries(map).map(([value, label]) => ({ value, label }));
 const roles = ["Chairperson", "Vice Chairperson", "Secretary", "Treasurer"].map((role) => ({ value: role, label: role }));
-const CHECKS = ["eligible_statuses", "loan_components", "preparer_roles", "approver_roles"];
+const CHECKS = ["equal_income_categories", "eligible_statuses", "loan_components", "preparer_roles", "approver_roles"];
 const BOOLEANS = ["include_loan_penalties", "separate_approver", "allow_partial_payouts"];
 
 export default {
@@ -66,6 +66,8 @@ export default {
         templateOnly: { type: Boolean, default: false },
         // The group's funds, to choose which are paid back.
         funds: { type: Array, default: () => [] },
+        // The group's income types, to choose which are shared equally.
+        incomeTypes: { type: Array, default: () => [] },
     },
 
     // Nothing is chosen in advance: the values come from the group's template or the share out being changed.
@@ -130,6 +132,12 @@ export default {
                     ],
                 },
                 {
+                    title: "Income shared equally",
+                    fields: [
+                        { key: "equal_income_categories", label: "Income types", type: "checks", options: this.incomeTypes, wide: true, help: "Ticked income, less the expenses of its fund, is split equally among members active at the cutoff. It is then not counted as profit, and no reserve is taken from it. Unticked General fund income stays profit." },
+                    ],
+                },
+                {
                     title: "Profit pool and reserve",
                     fields: [
                         { key: "include_loan_penalties", label: "Count loan penalties received as profit", type: "select", options: yesNo },
@@ -138,7 +146,7 @@ export default {
                         { key: "pool_policy", label: "Profit to share", type: "select", options: options({ all: "All that is left", percentage: "A percentage of it", fixed: "A fixed amount" }) },
                         { key: "pool_value", label: "Pool amount or percentage", type: "number", when: (form) => ["fixed", "percentage"].includes(form.pool_policy) },
                         { key: "rounding", label: "Cents left over", type: "select", options: options({ largest_remainder: "Give to the largest remainders", retain: "Keep as undistributed" }) },
-                        { key: "manual_surplus", label: "Surplus entered by hand (optional)", type: "number", when: () => this.isLeader, help: "Replaces the surplus worked out from the records, which is still shown next to it." },
+                        { key: "manual_surplus", label: "Surplus entered by hand (optional)", type: "number", when: () => this.isLeader, help: "Replaces the surplus worked out from the records, which is still shown next to it. Leave out income that is ticked to be shared equally." },
                         { key: "manual_surplus_reason", label: "Why, and which records support it", type: "text", wide: true, when: (form) => this.isLeader && !!form.manual_surplus },
                     ],
                 },

@@ -42,6 +42,7 @@ class ShareOutController extends Controller
                 'canManage' => $canManage,
                 'cycles' => $canManage ? $this->cyclesWithoutShareOut($group) : [],
                 'funds' => ShareOutSettings::funds($group),
+                'incomeTypes' => ShareOutSettings::incomeTypes($group),
                 'template' => $canManage ? $group->shareOutConfiguration?->settings : null,
                 'isLeader' => Gate::allows('manageSettings', $group),
             ]);
@@ -94,6 +95,7 @@ class ShareOutController extends Controller
                 'shareOut' => $shareOut,
                 'canManage' => $canManage,
                 'funds' => ShareOutSettings::funds($group),
+                'incomeTypes' => ShareOutSettings::incomeTypes($group),
                 'paymentMethods' => $group->paymentMethods()->where('is_active', true)->orderBy('display_order')->get(['id', 'name']),
                 'isLeader' => Gate::allows('manageSettings', $group),
             ]);
@@ -223,7 +225,8 @@ class ShareOutController extends Controller
             'checks' => [
                 $check('Capital returned + carried forward = capital settled', $sum('share_value') + $sum('capital_carried'), Money::cents($shareOut->total_share_value) + Money::cents($shareOut->total_capital_carried)),
                 $check('Profit allocated + undistributed = profit pool', $sum('profit_amount') + Money::cents($shareOut->undistributed_profit), Money::cents($shareOut->distributable_profit)),
-                $check('Net payout + loan and fine deductions = gross entitlement', $sum('net_payable') + $sum('loan_deduction') + $sum('fine_deduction'), $sum('total_savings') + $sum('share_value') + $sum('profit_amount') + $sum('other_entitlements')),
+                $check('Shared income given out + undistributed = income to share', $sum('shared_income') + Money::cents($shareOut->undistributed_income), Money::cents($shareOut->total_shared_income)),
+                $check('Net payout + loan and fine deductions = gross entitlement', $sum('net_payable') + $sum('loan_deduction') + $sum('fine_deduction'), $sum('total_savings') + $sum('share_value') + $sum('profit_amount') + $sum('other_entitlements') + $sum('shared_income')),
             ],
             'cash_available' => (float) $cash->handle($shareOut->group, null, null, null)['balance'],
             'unpaid' => $shareOut->status === ShareOut::REVERSED ? 0.0 : ($sum('net_payable') - $sum('amount_paid')) / 100,

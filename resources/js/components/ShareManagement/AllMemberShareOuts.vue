@@ -34,9 +34,12 @@
                             <th>Member</th>
                             <th>Group</th>
                             <th>Share out</th>
+                            <th class="text-end">Capital returned</th>
                             <th class="text-end">Savings</th>
+                            <th class="text-end">Other funds</th>
+                            <th class="text-end">Income share</th>
                             <th class="text-end">Profit</th>
-                            <th class="text-end">Deductions</th>
+                            <th class="text-end">Deducted</th>
                             <th class="text-end">Net payable</th>
                             <th class="text-end">Paid</th>
                             <th>Status</th>
@@ -48,15 +51,18 @@
                             <td>{{ item.member.name }}<span v-if="item.member.is_self" class="badge text-bg-light border ms-1">You</span><div class="small text-muted">{{ item.member.member_number }}</div></td>
                             <td>{{ item.share_out.group.name }}</td>
                             <td><a :href="item.share_out.url">{{ item.share_out.number }}</a><div class="small text-muted">{{ item.share_out.cycle }}</div></td>
+                            <td class="text-end">{{ money(item.share_value) }}</td>
                             <td class="text-end">{{ money(item.savings) }}</td>
+                            <td class="text-end">{{ money(item.other_entitlements) }}</td>
+                            <td class="text-end">{{ money(item.shared_income) }}</td>
                             <td class="text-end">{{ money(item.profit) }}</td>
-                            <td class="text-end">{{ money(item.outstanding_loan + item.outstanding_fines + item.other_deductions) }}</td>
+                            <td class="text-end">{{ money(item.gross - item.net_payable) }}</td>
                             <td class="text-end">{{ money(item.net_payable) }}</td>
                             <td class="text-end">{{ money(item.amount_paid) }}</td>
                             <td><StatusBadge :status="item.status" /></td>
                         </tr>
                         <tr v-if="!items.length">
-                            <td colspan="10" class="text-center text-muted py-4">{{ emptyMessage }}</td>
+                            <td colspan="14" class="text-center text-muted py-4">{{ emptyMessage }}</td>
                         </tr>
                     </tbody>
                 </table>

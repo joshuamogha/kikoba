@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
-#[Fillable(['group_id', 'financial_cycle_id', 'share_out_number', 'calculation_date', 'settings', 'cutoff_date', 'payout_date', 'computed_surplus', 'reserve_amount', 'undistributed_profit', 'total_capital_carried', 'blockers', 'fingerprint', 'total_savings', 'total_other_entitlements', 'total_share_value', 'total_interest_income', 'total_other_income', 'total_fine_income', 'total_expenses', 'distributable_profit', 'total_distributable', 'status', 'calculated_by', 'approved_by', 'approved_at', 'completed_at', 'payout_status', 'posted_by', 'posted_at', 'approved_snapshot', 'discrepancies', 'reversed_by', 'reversed_at', 'reversal_reason'])]
+#[Fillable(['group_id', 'financial_cycle_id', 'share_out_number', 'calculation_date', 'settings', 'cutoff_date', 'payout_date', 'computed_surplus', 'reserve_amount', 'undistributed_profit', 'total_capital_carried', 'blockers', 'fingerprint', 'total_savings', 'total_other_entitlements', 'total_shared_income', 'undistributed_income', 'total_share_value', 'total_interest_income', 'total_other_income', 'total_fine_income', 'total_expenses', 'distributable_profit', 'total_distributable', 'status', 'calculated_by', 'approved_by', 'approved_at', 'completed_at', 'payout_status', 'posted_by', 'posted_at', 'approved_snapshot', 'discrepancies', 'reversed_by', 'reversed_at', 'reversal_reason'])]
 class ShareOut extends Model
 {
     /**
@@ -72,6 +72,8 @@ class ShareOut extends Model
             'completed_at' => 'datetime',
             'total_savings' => 'decimal:2',
             'total_other_entitlements' => 'decimal:2',
+            'total_shared_income' => 'decimal:2',
+            'undistributed_income' => 'decimal:2',
             'total_share_value' => 'decimal:2',
             'total_interest_income' => 'decimal:2',
             'total_other_income' => 'decimal:2',

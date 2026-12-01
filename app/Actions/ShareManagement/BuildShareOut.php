@@ -49,7 +49,8 @@ class BuildShareOut
         $holdings = $this->shareHoldings->handle($cycle, $settings);
         $loans = $this->loanBalances->handle($group, $cutoff, $lock)->groupBy(fn (array $row) => $row['loan']->group_member_id);
         $fines = $this->fineBalances->handle($group, $cutoff, $lock)->groupBy(fn (array $row) => $row['fine']->group_member_id);
-        $paidBack = $this->paidBack($cycle, $settings);
+        [$sharedIncome, $expensesFromShared] = $this->sharedIncome($cycle, $settings);
+        $paidBack = $this->paidBack($cycle, $settings, $expensesFromShared);
         $savingsFundId = $this->fundId($cycle, self::SAVINGS_FUND);
 
         $members = $group->groupMembers()
@@ -69,7 +70,7 @@ class BuildShareOut
             default => $holdings[$member->id]['units'] ?? 0,
         })->all();
 
-        [$income, $available, $reserve, $pool] = $this->pool($cycle, $settings, $blockers);
+        [$income, $available, $reserve, $pool] = $this->pool($cycle, $settings, $expensesFromShared, $blockers);
 
         if ($pool > 0 && array_sum($weights) <= 0) {
             $blockers[] = 'There is a profit to share but no eligible member has any weight under the chosen method and eligibility rules.';
@@ -77,6 +78,15 @@ class BuildShareOut
 
         $payable = $pool <= $available - $reserve ? $pool : 0;
         $profits = $settings['rounding'] === 'retain' ? Money::allocateRoundingDown($payable, $weights) : Money::allocate($payable, $weights);
+
+        // Shared income goes in equal parts to everyone active at the cutoff, whatever their shares or the profit rules.
+        $active = $members->map(fn (GroupMember $member) => Carbon::parse($member->joined_at)->lte($cutoff) && $this->statusAt($member, $cutoff) === 'active' ? 1 : 0)->all();
+
+        if ($sharedIncome > 0 && array_sum($active) === 0) {
+            $blockers[] = 'There is income to share equally but no member was active at the cutoff.';
+        }
+
+        $incomeShares = $settings['rounding'] === 'retain' ? Money::allocateRoundingDown($sharedIncome, $active) : Money::allocate($sharedIncome, $active);
 
         $rows = [];
         $posting = [];
@@ -90,17 +100,18 @@ class BuildShareOut
             $memberSavings = $memberFunds[$savingsFundId] ?? 0;
             $otherFunds = array_sum($memberFunds) - $memberSavings;
             $profit = $profits[$id] ?? 0;
+            $incomeShare = $incomeShares[$id] ?? 0;
             $memberLoans = $loans->get($id, collect());
             $memberFines = $fines->get($id, collect());
             $loanOwed = (int) $memberLoans->sum('balance');
             $fineOwed = (int) $memberFines->sum('balance');
 
             // Nothing to show for someone who takes no part and holds or owes nothing.
-            if (! $eligible[$id] && $held + $memberSavings + $otherFunds + $loanOwed + $fineOwed === 0) {
+            if (! $eligible[$id] && $held + $memberSavings + $otherFunds + $incomeShare + $loanOwed + $fineOwed === 0) {
                 continue;
             }
 
-            $gross = $memberSavings + $otherFunds + $returned + $profit;
+            $gross = $memberSavings + $otherFunds + $incomeShare + $returned + $profit;
             [$loanPlan, $loanDeduction] = $this->loanOffsets($memberLoans, $gross, $settings);
             [$finePlan, $fineDeduction] = $this->fineOffsets($memberFines, $gross - $loanDeduction);
 
@@ -122,6 +133,7 @@ class BuildShareOut
                 'profit_weight' => $weights[$id],
                 'profit_amount' => Money::decimal($profit),
                 'other_entitlements' => Money::decimal($otherFunds),
+                'shared_income' => Money::decimal($incomeShare),
                 'outstanding_loan' => Money::decimal($loanOwed),
                 'loan_deduction' => Money::decimal($loanDeduction),
                 'outstanding_fines' => Money::decimal($fineOwed),
@@ -159,6 +171,8 @@ class BuildShareOut
             'totals' => [
                 'total_savings' => $total('total_savings'),
                 'total_other_entitlements' => $total('other_entitlements'),
+                'total_shared_income' => Money::decimal($sharedIncome),
+                'undistributed_income' => Money::decimal($sharedIncome - array_sum($incomeShares)),
                 'total_share_value' => $total('share_value'),
                 'total_capital_carried' => $total('capital_carried'),
                 'total_interest_income' => Money::decimal($income['interest']),
@@ -192,10 +206,12 @@ class BuildShareOut
      * Only money actually received and spending that is approved or paid count.
      *
      * @param  array<string, mixed>  $settings
+     *                                          Income of the types shared equally is not part of the surplus, nor are the expenses it already paid for.
+     * @param  array<int, int>  $expensesFromShared  expenses in cents that shared income already covered, by fund id
      * @param  array<int, string>  $blockers
      * @return array{0: array{interest: int, fines: int, other: int, expenses: int, surplus: int}, 1: int, 2: int, 3: int} amounts in cents
      */
-    private function pool(FinancialCycle $cycle, array $settings, array &$blockers): array
+    private function pool(FinancialCycle $cycle, array $settings, array $expensesFromShared, array &$blockers): array
     {
         $period = fn ($query, string $column) => $query->whereDate($column, '>=', $cycle->start_date)->whereDate($column, '<=', $settings['cutoff_date']);
         $generalFundId = $this->fundId($cycle, self::GENERAL_FUND);
@@ -211,10 +227,12 @@ class BuildShareOut
             ->whereHas('memberFine', fn ($fine) => $fine->where('group_id', $cycle->group_id)), 'payment_date')->sum('amount'));
 
         $other = $generalFundId === null ? 0 : Money::cents($period($cycle->groupIncomes()
-            ->where('group_fund_id', $generalFundId)->where('status', 'approved'), 'income_date')->sum('amount'));
+            ->where('group_fund_id', $generalFundId)->where('status', 'approved')
+            ->whereNotIn('income_category_id', $settings['equal_income_categories'] ?? []), 'income_date')->sum('amount'));
 
         $expenses = $generalFundId === null ? 0 : Money::cents($period($cycle->groupExpenses()
-            ->where('group_fund_id', $generalFundId)->whereIn('status', ['approved', 'paid']), 'expense_date')->sum('amount'));
+            ->where('group_fund_id', $generalFundId)->whereIn('status', ['approved', 'paid']), 'expense_date')->sum('amount'))
+            - ($expensesFromShared[$generalFundId] ?? 0);
 
         $surplus = max(0, $interest + $fines + $other - $expenses);
         $available = isset($settings['manual_surplus']) ? Money::cents($settings['manual_surplus']) : $surplus;
@@ -345,13 +363,63 @@ class BuildShareOut
     }
 
     /**
+     * The approved income of the ticked types, up to the cutoff, to be shared equally. Expenses come off first: those of the
+     * fund the income was recorded on, as far as that income reaches. Expenses beyond it still count against the fund.
+     *
+     * @param  array<string, mixed>  $settings
+     * @return array{0: int, 1: array<int, int>} the amount to share, and the expenses it covered by fund id, in cents
+     */
+    private function sharedIncome(FinancialCycle $cycle, array $settings): array
+    {
+        $categories = $settings['equal_income_categories'] ?? [];
+
+        if ($categories === []) {
+            return [0, []];
+        }
+
+        $byFund = $cycle->groupIncomes()
+            ->whereIn('income_category_id', $categories)
+            ->where('status', 'approved')
+            ->whereDate('income_date', '>=', $cycle->start_date)
+            ->whereDate('income_date', '<=', $settings['cutoff_date'])
+            ->selectRaw('group_fund_id, sum(amount) as total')
+            ->groupBy('group_fund_id')
+            ->orderBy('group_fund_id')
+            ->pluck('total', 'group_fund_id');
+
+        $shared = 0;
+        $covered = [];
+
+        foreach ($byFund as $fundId => $total) {
+            $income = Money::cents($total);
+            $covered[$fundId] = min($income, $this->spent($cycle, (int) $fundId, $settings['cutoff_date']));
+            $shared += $income - $covered[$fundId];
+        }
+
+        return [$shared, $covered];
+    }
+
+    /**
+     * The approved and paid expenses of a fund in the cycle up to the cutoff, in cents.
+     */
+    private function spent(FinancialCycle $cycle, int $fundId, string $cutoff): int
+    {
+        return Money::cents($cycle->groupExpenses()
+            ->where('group_fund_id', $fundId)
+            ->whereIn('status', ['approved', 'paid'])
+            ->whereDate('expense_date', '<=', $cutoff)
+            ->sum('amount'));
+    }
+
+    /**
      * What each member gets back from the funds the group ticked, in cents: their approved contributions of the cycle up to the
      * cutoff, either in full or as their part of what remains after the fund's approved and paid expenses.
      *
      * @param  array<string, mixed>  $settings
+     * @param  array<int, int>  $expensesFromShared
      * @return Collection<int, array<int, int>> by group member id, then fund id
      */
-    private function paidBack(FinancialCycle $cycle, array $settings): Collection
+    private function paidBack(FinancialCycle $cycle, array $settings, array $expensesFromShared): Collection
     {
         $members = [];
 
@@ -372,11 +440,8 @@ class BuildShareOut
                 ->all();
 
             if ($choice['amount'] === 'remaining') {
-                $spent = Money::cents($cycle->groupExpenses()
-                    ->where('group_fund_id', $fundId)
-                    ->whereIn('status', ['approved', 'paid'])
-                    ->whereDate('expense_date', '<=', $settings['cutoff_date'])
-                    ->sum('amount'));
+                // Expenses that shared income already covered are not taken from the contributions too.
+                $spent = $this->spent($cycle, $fundId, $settings['cutoff_date']) - ($expensesFromShared[$fundId] ?? 0);
 
                 $paid = Money::allocate(max(0, array_sum($paid) - $spent), $paid);
             }

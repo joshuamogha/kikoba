@@ -4,6 +4,7 @@ namespace App\Actions\ShareManagement;
 
 use App\Models\PaymentManagement\FinancialCycle;
 use App\Models\PaymentManagement\GroupFund;
+use App\Models\PaymentManagement\IncomeCategory;
 use App\Models\UserManagement\Group;
 use App\Models\UserManagement\GroupRole;
 use App\Models\UserManagement\User;
@@ -39,6 +40,18 @@ class ShareOutSettings
                 'is_shares' => $fund->code === 'SHR' || $fund->fundType?->code === 'SHR',
                 'full_only' => $fund->code === BuildShareOut::GENERAL_FUND,
             ])
+            ->all();
+    }
+
+    /**
+     * The group's income types as choices for `equal_income_categories`.
+     *
+     * @return array<int, array{value: int, label: string}>
+     */
+    public static function incomeTypes(Group $group): array
+    {
+        return $group->incomeCategories()->orderBy('display_order')->orderBy('id')->get()
+            ->map(fn (IncomeCategory $category) => ['value' => $category->id, 'label' => $category->name])
             ->all();
     }
 
@@ -80,6 +93,9 @@ class ShareOutSettings
             'capital_scope' => $choice(['cycle_only', 'all_held']),
             'capital_policy' => $choice(['return_all', 'carry_forward', 'percentage']),
             'capital_percentage' => ['exclude_unless:settings.capital_policy,percentage', 'required', ...$percentage],
+            // The income types shared equally among active members instead of counting as profit.
+            'equal_income_categories' => ['present', 'array'],
+            'equal_income_categories.*' => ['integer', 'distinct', Rule::in(array_column(self::incomeTypes($group), 'value'))],
             // The funds whose contributions are paid back; the others stay in the group.
             'paid_funds' => ['present', 'array'],
             'paid_funds.*.fund_id' => ['required', 'integer', 'distinct', Rule::in($funds->where('is_shares', false)->pluck('id')->all())],
