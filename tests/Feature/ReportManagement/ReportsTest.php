@@ -9,6 +9,7 @@ use Illuminate\Support\Carbon;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    $this->travelTo('2026-11-15');
     $this->chair = User::factory()->create();
     $this->group = createGroupFor($this->chair);
     $this->plain = User::factory()->create();
