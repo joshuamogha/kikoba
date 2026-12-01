@@ -90,7 +90,7 @@ test('lookup reveals only an exact match and explains what adding would do', fun
     $lookup('0799999999')->assertOk()
         ->assertJsonPath('data.registered', false)
         ->assertJsonPath('data.name', null)
-        ->assertJsonPath('data.phone', '0799999999');
+        ->assertJsonPath('data.phone', '255799999999');
 
     $lookup('0712')->assertOk()->assertJsonPath('data', null);
     $lookup('nobody@example.com')->assertOk()->assertJsonPath('data', null);
@@ -108,7 +108,7 @@ test('adding a registered user links the membership to their account', function 
 
     $member = $this->group->groupMembers()->where('user_id', $this->outsider->id)->firstOrFail();
 
-    expect($member->phone_number)->toBe('0712345678')
+    expect($member->phone_number)->toBe('255712345678')
         ->and($member->member_number)->toMatch('/^[A-Z]{3}-\d{3}$/')
         ->and($member->approved_by)->toBe($this->chair->id)
         ->and($this->outsider->isMemberOf($this->group))->toBeTrue();
@@ -118,7 +118,7 @@ test('a registered user can be added by email and keeps their account phone', fu
     $this->actingAs($this->chair)->postJson(route('groups.members.store', $this->group), newMember(['login' => $this->outsider->email]))
         ->assertCreated();
 
-    expect($this->group->groupMembers()->where('user_id', $this->outsider->id)->value('phone_number'))->toBe('0712345678');
+    expect($this->group->groupMembers()->where('user_id', $this->outsider->id)->value('phone_number'))->toBe('255712345678');
 });
 
 test('a person without an account can be added by name and phone number', function () {
@@ -126,11 +126,11 @@ test('a person without an account can be added by name and phone number', functi
         'login' => '+255 765 000 111', 'name' => 'Mama Salma',
     ]))->assertCreated()
         ->assertJsonPath('data.has_account', false)
-        ->assertJsonPath('data.phone', '+255765000111')
+        ->assertJsonPath('data.phone', '255765000111')
         ->assertJsonPath('data.initials', 'MS')
         ->assertJsonPath('data.roles.0.name', 'Member');
 
-    $member = $this->group->groupMembers()->where('phone_number', '+255765000111')->firstOrFail();
+    $member = $this->group->groupMembers()->where('phone_number', '255765000111')->firstOrFail();
 
     expect($member->user_id)->toBeNull()->and($member->name)->toBe('Mama Salma');
 });
@@ -148,7 +148,7 @@ test('a phone number is unique within a group but can belong to many groups', fu
         'login' => '0765000111', 'name' => 'Mama Salma', 'membership_type_id' => $otherType,
     ])->assertCreated();
 
-    expect(GroupMember::query()->where('phone_number', '0765000111')->count())->toBe(2);
+    expect(GroupMember::query()->where('phone_number', '255765000111')->count())->toBe(2);
 });
 
 test('adding a member is rejected for bad input', function (array $overrides, string $field) {
@@ -186,12 +186,12 @@ test('the maximum number of members is enforced', function () {
 
 test('someone who left can be added back to the same membership by phone', function () {
     $this->actingAs($this->chair)->postJson(route('groups.members.store', $this->group), newMember(['login' => '0765000111', 'name' => 'Mama Salma']))->assertCreated();
-    $member = $this->group->groupMembers()->where('phone_number', '0765000111')->firstOrFail();
+    $member = $this->group->groupMembers()->where('phone_number', '255765000111')->firstOrFail();
     $this->actingAs($this->chair)->patchJson(route('groups.members.status', [$this->group, $member]), ['status' => 'exited'])->assertOk();
 
     $this->actingAs($this->chair)->postJson(route('groups.members.store', $this->group), newMember(['login' => '0765000111', 'name' => 'Salma Juma']))->assertCreated();
 
-    expect($this->group->groupMembers()->where('phone_number', '0765000111')->count())->toBe(1)
+    expect($this->group->groupMembers()->where('phone_number', '255765000111')->count())->toBe(1)
         ->and($member->refresh()->membership_status)->toBe('active')
         ->and($member->name)->toBe('Salma Juma')
         ->and($member->left_at)->toBeNull();
@@ -199,7 +199,7 @@ test('someone who left can be added back to the same membership by phone', funct
 
 test('a member can be renamed and re-typed, and the phone is editable only without an account', function () {
     $this->actingAs($this->chair)->postJson(route('groups.members.store', $this->group), newMember(['login' => '0765000111', 'name' => 'Mama Salma']))->assertCreated();
-    $unlinked = $this->group->groupMembers()->where('phone_number', '0765000111')->firstOrFail();
+    $unlinked = $this->group->groupMembers()->where('phone_number', '255765000111')->firstOrFail();
     $linked = $this->group->groupMembers()->where('user_id', $this->plain->id)->firstOrFail();
     $associateId = $this->group->membershipTypes()->where('name', 'Associate Member')->value('id');
 
@@ -207,7 +207,7 @@ test('a member can be renamed and re-typed, and the phone is editable only witho
         'name' => 'Salma Juma', 'phone_number' => '0765000222', 'membership_type_id' => $associateId,
     ])->assertOk()
         ->assertJsonPath('data.name', 'Salma Juma')
-        ->assertJsonPath('data.phone', '0765000222')
+        ->assertJsonPath('data.phone', '255765000222')
         ->assertJsonPath('data.membership_type.name', 'Associate Member');
 
     $originalPhone = $linked->phone_number;
@@ -226,7 +226,7 @@ test('a member can be renamed and re-typed, and the phone is editable only witho
 
 test('a leader can link a member without an account to a registered user', function () {
     $this->actingAs($this->chair)->postJson(route('groups.members.store', $this->group), newMember(['login' => '0765000111', 'name' => 'Baraka Mollel']))->assertCreated();
-    $member = $this->group->groupMembers()->where('phone_number', '0765000111')->firstOrFail();
+    $member = $this->group->groupMembers()->where('phone_number', '255765000111')->firstOrFail();
 
     expect($this->outsider->isMemberOf($this->group))->toBeFalse();
 
@@ -235,13 +235,13 @@ test('a leader can link a member without an account to a registered user', funct
         ->assertJsonPath('data.has_account', true);
 
     expect($member->refresh()->user_id)->toBe($this->outsider->id)
-        ->and($member->phone_number)->toBe('0765000111')
+        ->and($member->phone_number)->toBe('255765000111')
         ->and($this->outsider->isMemberOf($this->group))->toBeTrue();
 });
 
 test('linking is rejected when it makes no sense', function () {
     $this->actingAs($this->chair)->postJson(route('groups.members.store', $this->group), newMember(['login' => '0765000111', 'name' => 'Mama Salma']))->assertCreated();
-    $unlinked = $this->group->groupMembers()->where('phone_number', '0765000111')->firstOrFail();
+    $unlinked = $this->group->groupMembers()->where('phone_number', '255765000111')->firstOrFail();
     $linked = $this->group->groupMembers()->where('user_id', $this->plain->id)->firstOrFail();
 
     $this->actingAs($this->chair)->patchJson(route('groups.members.link', [$this->group, $linked]), ['login' => $this->outsider->email])
@@ -256,7 +256,7 @@ test('linking is rejected when it makes no sense', function () {
 
 test('members without an account cannot hold leadership roles until linked', function () {
     $this->actingAs($this->chair)->postJson(route('groups.members.store', $this->group), newMember(['login' => '0765000111', 'name' => 'Mama Salma']))->assertCreated();
-    $member = $this->group->groupMembers()->where('phone_number', '0765000111')->firstOrFail();
+    $member = $this->group->groupMembers()->where('phone_number', '255765000111')->firstOrFail();
     $url = route('groups.members.roles.store', [$this->group, $member]);
 
     foreach (['Chairperson', 'Vice Chairperson', 'Secretary'] as $role) {

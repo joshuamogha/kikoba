@@ -39,7 +39,7 @@ test('leaders edit a member from the members list endpoints', function () {
         'name' => 'No Account', 'phone_number' => '0711 222 333', 'membership_type_id' => memberTypeId($this),
     ])->assertOk();
 
-    expect($unlinked->fresh()->phone_number)->toBe('0711222333');
+    expect($unlinked->fresh()->phone_number)->toBe('255711222333');
 
     $this->actingAs($this->plain)->putJson(route('groups.members.update', [$this->group, $this->friendMember]), [
         'name' => 'Nope', 'membership_type_id' => memberTypeId($this),

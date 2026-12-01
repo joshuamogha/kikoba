@@ -6,6 +6,9 @@ use App\Models\SettingManagement\SiteSetting;
 use App\Models\UserManagement\Group;
 use App\Models\UserManagement\User;
 use App\Policies\UserManagement\GroupPolicy;
+use App\Support\Sms\KapuSmsGateway;
+use App\Support\Sms\LogSmsGateway;
+use App\Support\Sms\SmsGateway;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
@@ -18,7 +21,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Without an API key nothing is sent; messages are only written to the log.
+        $this->app->bind(SmsGateway::class, fn (): SmsGateway => filled(config('services.kapu_sms.api_key'))
+            ? new KapuSmsGateway(config('services.kapu_sms'))
+            : new LogSmsGateway);
     }
 
     /**

@@ -23,9 +23,11 @@ class RegisterRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
+        $email = Str::lower(trim($this->string('email')->toString()));
+
         $this->merge([
             'phone_number' => User::normalizePhone($this->string('phone_number')->toString()),
-            'email' => Str::lower(trim($this->string('email')->toString())),
+            'email' => $email === '' ? null : $email,
         ]);
     }
 
@@ -38,8 +40,9 @@ class RegisterRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255'],
-            'phone_number' => ['required', 'regex:/^\+?[0-9]{9,15}$/', 'unique:users,phone_number'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            // Any way of writing the same Tanzanian mobile number is stored as 255712345678.
+            'phone_number' => ['required', 'regex:/^255[67][0-9]{8}$/', 'unique:users,phone_number'],
+            'email' => ['nullable', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'confirmed', Password::defaults()],
         ];
     }
@@ -52,7 +55,7 @@ class RegisterRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'phone_number.regex' => 'Enter a valid phone number, for example 0712345678 or +255712345678.',
+            'phone_number.regex' => 'Enter a valid Tanzanian mobile number, for example 0712345678 or +255712345678.',
         ];
     }
 }

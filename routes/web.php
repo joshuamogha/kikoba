@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\LogoutController;
+use App\Http\Controllers\Auth\PhoneVerificationController;
 use App\Http\Controllers\Auth\ProfileController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\ResetPasswordController;
@@ -83,6 +84,13 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('logout', LogoutController::class)->name('logout');
 
+    Route::get('phone/verify', [PhoneVerificationController::class, 'notice'])->name('phone.verification.notice');
+    Route::post('phone/verify', [PhoneVerificationController::class, 'verify'])->middleware('throttle:10,1')->name('phone.verification.verify');
+    Route::post('phone/verify/resend', [PhoneVerificationController::class, 'resend'])->middleware('throttle:5,1')->name('phone.verification.resend');
+    Route::post('phone/verify/number', [PhoneVerificationController::class, 'changeNumber'])->middleware('throttle:5,1')->name('phone.verification.number');
+
+    Route::post('profile/email', [ProfileController::class, 'updateEmail'])->middleware('throttle:6,1')->name('profile.email.update');
+
     Route::get('email/verify', [EmailVerificationController::class, 'notice'])->name('verification.notice');
     Route::get('email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])
         ->middleware('signed')
@@ -92,7 +100,7 @@ Route::middleware('auth')->group(function () {
         ->name('verification.send');
 });
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     Route::get('profile', [ProfileController::class, 'show'])->name('profile.show');
@@ -231,7 +239,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('users', [UserController::class, 'index'])->middleware('can:platform-admin')->name('users.index');
 });
 
-Route::middleware(['auth', 'verified', 'can:platform-admin'])->group(function () {
+Route::middleware(['auth', 'phone.verified', 'can:platform-admin'])->group(function () {
     Route::resource('group-types', GroupTypeController::class)->except(['create', 'show', 'edit']);
     Route::post('group-types/{group_type}/activate', [GroupTypeController::class, 'activate'])->name('group-types.activate');
     Route::get('site-settings', [SiteSettingController::class, 'index'])->name('site-settings.index');

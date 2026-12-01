@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\UserManagement\User;
 use Database\Seeders\Concerns\SeedsGroupData;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -57,7 +58,7 @@ class UserSeeder extends Seeder
 
             DB::table('users')->insert($this->stamp([
                 'name' => $name,
-                'phone_number' => $phone,
+                'phone_number' => User::normalizePhone($phone),
                 'email' => $email,
                 'password' => $password,
                 'gender' => $gender === 'F' ? 'female' : 'male',

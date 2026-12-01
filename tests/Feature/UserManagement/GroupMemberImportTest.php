@@ -63,7 +63,7 @@ test('leaders import members by name and phone number', function () {
 
     $asha = $this->group->groupMembers()->where('name', 'Asha Juma')->firstOrFail();
 
-    expect($asha->phone_number)->toBe('0712345678')
+    expect($asha->phone_number)->toBe('255712345678')
         ->and($asha->membership_status)->toBe('active')
         ->and($asha->user_id)->toBeNull()
         ->and($asha->membershipType->name)->toBe('Ordinary Member')

@@ -21,24 +21,25 @@ class ForgotPasswordController extends Controller
     }
 
     /**
-     * Queue a password reset link for the account matching the email or phone number.
+     * Queue a password reset link for the account matching the email or phone number. The link only goes to a verified email
+     * address: a mistyped one would otherwise send the means of taking over an account to a stranger.
      */
     public function store(ForgotPasswordRequest $request): RedirectResponse
     {
         $login = trim($request->string('login')->toString());
 
-        $email = filter_var($login, FILTER_VALIDATE_EMAIL) !== false
-            ? Str::lower($login)
-            : User::query()->where('phone_number', User::normalizePhone($login))->value('email');
+        $user = filter_var($login, FILTER_VALIDATE_EMAIL) !== false
+            ? User::query()->where('email', Str::lower($login))->first()
+            : User::query()->where('phone_number', User::normalizePhone($login))->first();
 
-        if ($email !== null) {
-            $status = Password::sendResetLink(['email' => $email]);
+        if ($user?->email !== null && $user->hasVerifiedEmail()) {
+            $status = Password::sendResetLink(['email' => $user->email]);
 
             if ($status === Password::RESET_THROTTLED) {
                 return back()->withInput($request->only('login'))->withErrors(['login' => __($status)]);
             }
         }
 
-        return back()->with('status', 'If an account matches, a password reset link has been sent to its email address.');
+        return back()->with('status', 'If an account matches and has a verified email address, a password reset link has been sent to it.');
     }
 }

@@ -13,6 +13,7 @@ use App\Models\SettingManagement\MembershipType;
 use App\Models\ShareManagement\MemberShareOut;
 use App\Models\ShareManagement\MemberShareTransaction;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -21,6 +22,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['group_id', 'user_id', 'name', 'phone_number', 'membership_type_id', 'member_number', 'joined_at', 'membership_status', 'approved_at', 'approved_by', 'left_at', 'exit_reason'])]
 class GroupMember extends Model
 {
+    /**
+     * A phone number is always stored in its normalised form, so it matches the one on a registered account.
+     *
+     * @return Attribute<string|null, string|null>
+     */
+    protected function phoneNumber(): Attribute
+    {
+        return Attribute::set(fn (?string $value) => $value === null ? null : User::normalizePhone($value));
+    }
+
     /**
      * Whether the member is connected to a registered account.
      */

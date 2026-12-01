@@ -65,6 +65,8 @@ use App\Models\UserManagement\GroupMemberRole;
 use App\Models\UserManagement\GroupRole;
 use App\Models\UserManagement\GroupType;
 use App\Models\UserManagement\User;
+use App\Support\Sms\SmsGateway;
+use App\Support\Sms\SmsResult;
 use Illuminate\Http\UploadedFile;
 
 /**
@@ -301,4 +303,50 @@ function shareOutSettings(array $overrides = []): array
         'allow_partial_payouts' => true,
         ...$overrides,
     ];
+}
+
+/**
+ * A gateway that keeps what it was asked to send, instead of sending it. Bind it with fakeSms().
+ */
+class RecordingSmsGateway implements SmsGateway
+{
+    /** @var array<int, array{to: string, message: string}> */
+    public array $sent = [];
+
+    public ?SmsResult $answer = null;
+
+    public function send(string $to, string $message): SmsResult
+    {
+        $this->sent[] = ['to' => $to, 'message' => $message];
+
+        return $this->answer ?? new SmsResult(true, 'SMS-TEST-'.count($this->sent), 'queued');
+    }
+
+    public function status(string $messageId): ?SmsResult
+    {
+        return null;
+    }
+
+    public function balance(): ?int
+    {
+        return 500;
+    }
+
+    /**
+     * The 6-digit code in the last message.
+     */
+    public function lastCode(): string
+    {
+        preg_match('/code: (\d{6})/', end($this->sent)['message'], $match);
+
+        return $match[1];
+    }
+}
+
+function fakeSms(): RecordingSmsGateway
+{
+    $gateway = new RecordingSmsGateway;
+    app()->instance(SmsGateway::class, $gateway);
+
+    return $gateway;
 }

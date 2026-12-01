@@ -12,12 +12,14 @@ use Illuminate\View\View;
 class EmailVerificationController extends Controller
 {
     /**
-     * Show the "verify your email" notice.
+     * Show the "verify your email" notice. Verifying an email is optional: it is what lets a forgotten password be recovered.
      */
     public function notice(Request $request): View|RedirectResponse
     {
-        return $request->user()->hasVerifiedEmail()
-            ? redirect()->route('dashboard')
+        $user = $request->user();
+
+        return $user->email === null || $user->hasVerifiedEmail()
+            ? redirect()->route('profile.show')
             : view('auth.verify-email');
     }
 
@@ -32,7 +34,7 @@ class EmailVerificationController extends Controller
             $request->user()->notify(new WelcomeNotification);
         }
 
-        return redirect()->route('dashboard');
+        return redirect()->route('profile.show')->with('status', 'Your email address is verified.');
     }
 
     /**
@@ -40,8 +42,8 @@ class EmailVerificationController extends Controller
      */
     public function send(Request $request): RedirectResponse
     {
-        if ($request->user()->hasVerifiedEmail()) {
-            return redirect()->route('dashboard');
+        if ($request->user()->email === null || $request->user()->hasVerifiedEmail()) {
+            return redirect()->route('profile.show');
         }
 
         $request->user()->sendEmailVerificationNotification();

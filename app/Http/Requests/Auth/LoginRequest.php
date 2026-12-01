@@ -96,6 +96,9 @@ class LoginRequest extends FormRequest
      */
     public function throttleKey(): string
     {
-        return Str::transliterate(Str::lower($this->string('login')->toString()).'|'.$this->ip());
+        $login = trim($this->string('login')->toString());
+
+        // The same number written differently must share one limit.
+        return Str::transliterate(Str::lower(filter_var($login, FILTER_VALIDATE_EMAIL) !== false ? $login : User::normalizePhone($login)).'|'.$this->ip());
     }
 }

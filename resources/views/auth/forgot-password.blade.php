@@ -6,7 +6,7 @@
 
 @section('content')
     <h2>Reset your password.</h2>
-    <p>Enter the phone number or email on your account and we will send a reset link to your email address.</p>
+    <p>Enter the phone number or email on your account. We send the reset link to the account's <strong>verified</strong> email address. Without one, we cannot recover the password, so add and verify an email in your profile.</p>
 
     @if (session('status'))
         <div class="sign-in-status">{{ session('status') }}</div>

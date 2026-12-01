@@ -6,13 +6,13 @@
 
 @section('content')
     <h2>Create your account.</h2>
-    <p>Fill in your details to get started. We will email you a link to verify your address.</p>
+    <p>Fill in your details to get started. We will text a 6-digit code to your phone number to verify it. Fields marked <span class="text-danger">*</span> are required.</p>
 
     <form method="POST" action="{{ route('register') }}">
         @csrf
         <x-auth.field name="name" label="Full name" autocomplete="name" autofocus />
-        <x-auth.field name="phone_number" label="Phone number" type="tel" autocomplete="tel" />
-        <x-auth.field name="email" label="Email address" type="email" autocomplete="email" />
+        <x-auth.field name="phone_number" label="Phone number" type="tel" autocomplete="tel" hint="A Tanzanian mobile number, for example 0712 345 678. It is also how you sign in." />
+        <x-auth.field name="email" label="Email address" type="email" autocomplete="email" :required="false" hint="An email address lets you recover a forgotten password." />
         <x-auth.field name="password" label="Password" type="password" autocomplete="new-password" />
         <x-auth.field name="password_confirmation" label="Confirm password" type="password" autocomplete="new-password" />
 

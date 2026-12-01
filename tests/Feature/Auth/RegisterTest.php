@@ -23,17 +23,18 @@ test('the registration page is displayed', function () {
     $this->get(route('register'))->assertOk()->assertSee('Create your account.');
 });
 
-test('new users can register and are sent a queued verification email', function () {
+test('new users can register, are texted a code and are sent a queued verification email', function () {
     Notification::fake();
 
     $this->post(route('register'), registrationData())
-        ->assertRedirect(route('verification.notice'));
+        ->assertRedirect(route('phone.verification.notice'));
 
     $user = User::query()->where('email', 'amina@example.com')->firstOrFail();
 
-    expect($user->phone_number)->toBe('0712345678')
+    expect($user->phone_number)->toBe('255712345678')
         ->and($user->is_active)->toBeTrue()
-        ->and($user->hasVerifiedEmail())->toBeFalse();
+        ->and($user->hasVerifiedEmail())->toBeFalse()
+        ->and($user->hasVerifiedPhone())->toBeFalse();
 
     $this->assertAuthenticatedAs($user);
 
@@ -51,7 +52,9 @@ test('registration validates its input', function (array $overrides, string $fie
 })->with([
     'missing name' => [['name' => ''], 'name'],
     'bad phone' => [['phone_number' => 'abc'], 'phone_number'],
-    'missing email' => [['email' => ''], 'email'],
+    'missing phone' => [['phone_number' => ''], 'phone_number'],
+    'a landline' => [['phone_number' => '022 211 0000'], 'phone_number'],
+    'a foreign number' => [['phone_number' => '+254712345678'], 'phone_number'],
     'invalid email' => [['email' => 'not-an-email'], 'email'],
     'short password' => [['password' => 'short', 'password_confirmation' => 'short'], 'password'],
     'mismatched password' => [['password_confirmation' => 'different'], 'password'],
@@ -62,4 +65,8 @@ test('duplicate phone numbers and emails are rejected', function () {
 
     $this->post(route('register'), registrationData())
         ->assertSessionHasErrors(['phone_number', 'email']);
+
+    // Written another way, it is the same number.
+    $this->post(route('register'), registrationData(['phone_number' => '+255 712 345 678', 'email' => '']))
+        ->assertSessionHasErrors('phone_number');
 });

@@ -9,3 +9,5 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('loans:mark-overdue')->daily();
+Schedule::command('sms:refresh-status')->everyTenMinutes()->withoutOverlapping();
+Schedule::command('sms:balance')->daily();

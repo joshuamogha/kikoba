@@ -8,11 +8,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-test('guests and unverified users cannot create groups', function () {
+test('guests and users who have not verified their phone cannot create groups', function () {
     $type = GroupType::factory()->create();
 
     $this->postJson(route('groups.store'), ['name' => 'X', 'group_type_id' => $type->id])->assertUnauthorized();
-    $this->actingAs(User::factory()->unverified()->create())
+    $this->actingAs(User::factory()->unverifiedPhone()->create())
         ->postJson(route('groups.store'), ['name' => 'X', 'group_type_id' => $type->id])
         ->assertForbidden();
 });

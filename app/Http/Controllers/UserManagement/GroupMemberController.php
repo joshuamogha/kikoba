@@ -58,7 +58,7 @@ class GroupMemberController extends Controller
             ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
                 ->where('member_number', 'like', "%{$search}%")
                 ->orWhere('name', 'like', "%{$search}%")
-                ->orWhere('phone_number', 'like', "%{$search}%")
+                ->orWhere('phone_number', 'like', '%'.User::phoneSearchTerm($search).'%')
                 ->orWhereHas('user', fn ($user) => $user->where('email', 'like', "%{$search}%"))))
             ->orderBy('member_number')
             ->paginate(15)

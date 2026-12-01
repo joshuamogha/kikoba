@@ -22,6 +22,7 @@ use Database\Factories\UserManagement\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -44,6 +45,7 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return [
             'email_verified_at' => 'datetime',
+            'phone_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
             'is_active' => 'boolean',
             'is_platform_admin' => 'boolean',
@@ -56,7 +58,66 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     public static function normalizePhone(string $phone): string
     {
+        $digits = preg_replace('/\D/', '', $phone) ?? '';
+        $digits = str_starts_with($digits, '00255') ? substr($digits, 2) : $digits;
+
+        // 0712345678, 712345678, 255712345678 and +255712345678 are the same Tanzanian mobile number.
+        if (preg_match('/^(?:255|0)?([67][0-9]{8})$/', $digits, $match) === 1) {
+            return '255'.$match[1];
+        }
+
         return preg_replace('/[^0-9+]/', '', $phone) ?? '';
+    }
+
+    /**
+     * What to look for in stored phone numbers when someone types a search such as 0712 345 or +255 712: the digits without the
+     * 0 or 255 in front, which is how a number is written differently. Other text is searched as typed.
+     */
+    public static function phoneSearchTerm(string $search): string
+    {
+        $digits = preg_replace('/\D/', '', $search) ?? '';
+
+        if ($digits === '' || preg_match('/[a-z@]/i', $search) === 1) {
+            return $search;
+        }
+
+        return preg_replace('/^(?:255|0)/', '', $digits) ?: $digits;
+    }
+
+    /**
+     * Whether the number, once normalised, is a Tanzanian mobile number (255 followed by 6 or 7 and eight more digits).
+     */
+    public static function isTanzanianMobile(string $phone): bool
+    {
+        return preg_match('/^255[67][0-9]{8}$/', self::normalizePhone($phone)) === 1;
+    }
+
+    /**
+     * A phone number is always stored in its normalised form.
+     *
+     * @return Attribute<string|null, string|null>
+     */
+    protected function phoneNumber(): Attribute
+    {
+        return Attribute::set(fn (?string $value) => $value === null ? null : self::normalizePhone($value));
+    }
+
+    /**
+     * Whether the phone number has been confirmed with a code.
+     */
+    public function hasVerifiedPhone(): bool
+    {
+        return $this->phone_verified_at !== null;
+    }
+
+    /**
+     * Accounts without an email address have nothing to verify.
+     */
+    public function sendEmailVerificationNotification(): void
+    {
+        if ($this->email !== null) {
+            $this->notify(new QueuedVerifyEmail);
+        }
     }
 
     /**
@@ -148,14 +209,6 @@ class User extends Authenticatable implements MustVerifyEmail
     public function canSignIn(): bool
     {
         return $this->is_active && $this->status === 'active';
-    }
-
-    /**
-     * Send the email verification notification through the queue.
-     */
-    public function sendEmailVerificationNotification(): void
-    {
-        $this->notify(new QueuedVerifyEmail);
     }
 
     /**

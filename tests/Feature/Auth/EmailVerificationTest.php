@@ -9,11 +9,19 @@ use Illuminate\Support\Facades\URL;
 
 uses(RefreshDatabase::class);
 
-test('unverified users are sent to the verification notice', function () {
+test('an unverified email does not block the app, and the notice is still available', function () {
     $user = User::factory()->unverified()->create();
 
-    $this->actingAs($user)->get(route('dashboard'))->assertRedirect(route('verification.notice'));
+    $this->actingAs($user)->get(route('dashboard'))->assertOk()->assertSee('Verify your email address');
     $this->actingAs($user)->get(route('verification.notice'))->assertOk()->assertSee($user->email);
+});
+
+test('someone without an email is sent to their profile instead of the notice', function () {
+    $user = User::factory()->withoutEmail()->create();
+
+    $this->actingAs($user)->get(route('verification.notice'))->assertRedirect(route('profile.show'));
+    $this->actingAs($user)->post(route('verification.send'))->assertRedirect(route('profile.show'));
+    $this->actingAs($user)->get(route('dashboard'))->assertOk()->assertSee('Add an email address');
 });
 
 test('the email can be verified with a signed link', function () {
@@ -25,7 +33,7 @@ test('the email can be verified with a signed link', function () {
         'hash' => sha1($user->email),
     ]);
 
-    $this->actingAs($user)->get($url)->assertRedirect(route('dashboard'));
+    $this->actingAs($user)->get($url)->assertRedirect(route('profile.show'));
 
     expect($user->refresh()->hasVerifiedEmail())->toBeTrue();
     Notification::assertSentTo($user, WelcomeNotification::class);

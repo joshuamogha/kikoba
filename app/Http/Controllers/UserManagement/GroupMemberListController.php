@@ -8,6 +8,7 @@ use App\Http\Controllers\PaymentManagement\Concerns\ResolvesPaymentGroup;
 use App\Http\Requests\UserManagement\ImportGroupMembersRequest;
 use App\Http\Resources\UserManagement\GroupMemberResource;
 use App\Models\ShareManagement\MemberShareTransaction;
+use App\Models\UserManagement\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -45,7 +46,7 @@ class GroupMemberListController extends Controller
             ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
                 ->where('member_number', 'like', "%{$search}%")
                 ->orWhere('name', 'like', "%{$search}%")
-                ->orWhere('phone_number', 'like', "%{$search}%")))
+                ->orWhere('phone_number', 'like', '%'.User::phoneSearchTerm($search).'%')))
             ->orderBy('member_number')
             ->paginate(15)
             ->withQueryString();

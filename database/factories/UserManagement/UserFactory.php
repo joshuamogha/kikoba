@@ -29,6 +29,7 @@ class UserFactory extends Factory
             'email' => fake()->unique()->safeEmail(),
             'phone_number' => '07'.fake()->unique()->numerify('########'),
             'email_verified_at' => now(),
+            'phone_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'status' => 'active',
             'is_active' => true,
@@ -55,6 +56,22 @@ class UserFactory extends Factory
         return $this->state(fn (array $attributes) => [
             'is_active' => false,
         ]);
+    }
+
+    /**
+     * Indicate that the phone number has not been confirmed with a code yet.
+     */
+    public function unverifiedPhone(): static
+    {
+        return $this->state(fn (array $attributes) => ['phone_verified_at' => null]);
+    }
+
+    /**
+     * Indicate that the account has no email address.
+     */
+    public function withoutEmail(): static
+    {
+        return $this->state(fn (array $attributes) => ['email' => null, 'email_verified_at' => null]);
     }
 
     /**

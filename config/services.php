@@ -35,4 +35,16 @@ return [
         ],
     ],
 
+    /*
+    | The Kapu SMS gateway (https://sms.kapu.co.tz/docs/api). Without an API key messages are only written to the log.
+    */
+    'kapu_sms' => [
+        'base_url' => env('KAPU_SMS_BASE_URL', 'https://sms.kapu.co.tz/api/v1'),
+        'api_key' => env('KAPU_SMS_API_KEY'),
+        // An approved sender name. Left empty, Kapu uses the account's only approved name, or KAPU when it has none.
+        'sender_id' => env('KAPU_SMS_SENDER_ID'),
+        'timeout' => 10,
+        'low_balance' => (int) env('KAPU_SMS_LOW_BALANCE', 100),
+    ],
+
 ];

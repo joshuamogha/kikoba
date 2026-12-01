@@ -21,7 +21,7 @@ class UserController extends Controller
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
                     $query->where('name', 'like', "%{$search}%")
-                        ->orWhere('phone_number', 'like', "%{$search}%")
+                        ->orWhere('phone_number', 'like', '%'.User::phoneSearchTerm($search).'%')
                         ->orWhere('email', 'like', "%{$search}%");
                 });
             })

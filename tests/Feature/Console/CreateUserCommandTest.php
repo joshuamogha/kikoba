@@ -22,7 +22,7 @@ test('a normal user is created active and verified, ready to sign in', function 
 
     $user = User::query()->where('email', 'neema@example.com')->sole();
 
-    expect($user->phone_number)->toBe('0712345678')
+    expect($user->phone_number)->toBe('255712345678')
         ->and($user->is_platform_admin)->toBeFalse()
         ->and($user->canSignIn())->toBeTrue()
         ->and($user->email_verified_at)->not->toBeNull();

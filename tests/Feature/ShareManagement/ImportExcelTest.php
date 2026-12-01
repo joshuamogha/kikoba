@@ -67,5 +67,5 @@ test('members can be imported from an Excel file too', function () {
     $this->actingAs($this->chair)->postJson(route('members.import'), ['group_id' => $this->group->id, 'file' => $file])
         ->assertOk()->assertJsonPath('data.imported', 2);
 
-    expect($this->group->groupMembers()->where('phone_number', '0755123456')->exists())->toBeTrue();
+    expect($this->group->groupMembers()->where('phone_number', '255755123456')->exists())->toBeTrue();
 });

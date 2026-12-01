@@ -15,6 +15,18 @@
         @if ($site->maintenance_banner)
           <div class="alert alert-warning rounded-0 mb-0 py-2 text-center">{{ $site->maintenance_banner }}</div>
         @endif
+        @auth
+          @unless (auth()->user()->hasVerifiedEmail() || request()->routeIs('profile.show'))
+            <div class="alert alert-info rounded-0 mb-0 py-2 text-center">
+              @if (auth()->user()->email === null)
+                Add an email address. It helps you recover a forgotten password.
+              @else
+                Verify your email address. It helps you recover a forgotten password.
+              @endif
+              <a href="{{ route('profile.show') }}" class="fw-semibold">Open my profile</a>
+            </div>
+          @endunless
+        @endauth
         <div class="app-content-header">
           <!--begin::Container-->
           <div class="container-fluid">
