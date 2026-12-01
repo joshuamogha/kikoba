@@ -10,6 +10,7 @@ use App\Models\ShareManagement\ShareOut;
 use App\Models\UserManagement\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
 
@@ -171,4 +172,16 @@ test('the group timezone can be changed to a real one only', function () {
     $update('Africa/Kigali')->assertOk();
 
     expect($this->group->refresh()->timezone)->toBe('Africa/Kigali');
+});
+
+test('the share totals query selects only totals, as MySQL requires', function () {
+    purchaseFor($this->member, 20);
+    DB::enableQueryLog();
+
+    $this->actingAs($this->chair)->getJson(route('groups.shares.index', $this->group))->assertOk();
+
+    // SQLite accepts row columns beside a total, so the SQL itself is checked.
+    $totals = collect(DB::getQueryLog())->pluck('query')->sole(fn (string $sql) => str_contains($sql, 'as shares'));
+
+    expect($totals)->not->toContain('.*')->not->toContain('adjusted_shares');
 });

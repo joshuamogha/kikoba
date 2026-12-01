@@ -39,7 +39,6 @@ class GroupShareController extends Controller
 
         $query = $group->memberShareTransactions()
             ->with(['group:id,name', 'financialCycle:id,name', 'groupMember'])
-            ->withSum('adjustments as adjusted_shares', 'number_of_shares')
             ->when(! $canManage, fn ($rows) => $rows->whereHas('groupMember', fn ($member) => $member->where('user_id', $user->id)))
             ->when($memberId > 0, fn ($rows) => $rows->where('group_member_id', $memberId))
             ->when($month !== null, fn ($rows) => $rows->whereRaw('coalesce(period_start, transaction_date) between ? and ?', [$month[0], $month[1]]))
@@ -49,7 +48,10 @@ class GroupShareController extends Controller
         $totals = $query->clone()->toBase()->reorder()->selectRaw("coalesce(sum(case when status = 'reversed' then 0 when status = 'approved' and transaction_type != 'purchase' then -number_of_shares else number_of_shares end), 0) as shares,
                 coalesce(sum(case when status = 'reversed' then 0 when status = 'approved' and transaction_type != 'purchase' then -total_amount else total_amount end), 0) as amount")->first();
 
-        return MemberShareTransactionResource::collection($query->paginate(15)->withQueryString())
+        return MemberShareTransactionResource::collection(
+            // Added after the totals: MySQL refuses a total that also selects the columns of each row.
+            $query->withSum('adjustments as adjusted_shares', 'number_of_shares')->paginate(15)->withQueryString()
+        )
             ->additional([
                 'filters' => ['members' => $canManage ? $this->memberFilterOptions($group) : []],
                 'totals' => ['shares' => (int) $totals->shares, 'amount' => (float) $totals->amount],
