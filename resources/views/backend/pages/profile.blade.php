@@ -41,6 +41,37 @@
       </div>
     </div>
     <div class="col-md-8">
+      <div class="card mb-3">
+        <div class="card-header"><h3 class="card-title mb-0">Change password</h3></div>
+        <div class="card-body">
+          @if (session('password-status'))
+            <div class="alert alert-success small">{{ session('password-status') }}</div>
+          @endif
+          <form method="POST" action="{{ route('profile.password.update') }}" autocomplete="off">
+            @csrf
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label class="form-label" for="current_password">Current password <span class="text-danger" title="Required">*</span></label>
+                <input id="current_password" name="current_password" type="password" maxlength="255" autocomplete="current-password" required
+                       class="form-control @if ($errors->updatePassword->has('current_password')) is-invalid @endif">
+                @if ($errors->updatePassword->has('current_password'))<div class="invalid-feedback">{{ $errors->updatePassword->first('current_password') }}</div>@endif
+              </div>
+              <div class="col-md-4">
+                <label class="form-label" for="new_password">New password <span class="text-danger" title="Required">*</span></label>
+                <input id="new_password" name="password" type="password" maxlength="255" autocomplete="new-password" required
+                       class="form-control @if ($errors->updatePassword->has('password')) is-invalid @endif">
+                @if ($errors->updatePassword->has('password'))<div class="invalid-feedback">{{ $errors->updatePassword->first('password') }}</div>@endif
+              </div>
+              <div class="col-md-4">
+                <label class="form-label" for="password_confirmation">Confirm new password <span class="text-danger" title="Required">*</span></label>
+                <input id="password_confirmation" name="password_confirmation" type="password" maxlength="255" autocomplete="new-password" required class="form-control">
+              </div>
+            </div>
+            <div class="form-text mt-2">At least 8 characters. Changing it signs you out of your other devices.</div>
+            <button type="submit" class="btn btn-primary btn-sm mt-3">Change password</button>
+          </form>
+        </div>
+      </div>
       <div class="card">
         <div class="card-header"><h3 class="card-title mb-0">My groups</h3></div>
         <div class="table-responsive">

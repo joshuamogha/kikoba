@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Auth\UpdatePasswordRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -23,6 +25,23 @@ class ProfileController extends Controller
             ->get();
 
         return view('backend.pages.profile', ['user' => $user, 'memberships' => $memberships]);
+    }
+
+    /**
+     * Change the password. The current one must be given, and every other device is signed out so that someone who had the old
+     * password loses access.
+     */
+    public function updatePassword(UpdatePasswordRequest $request): RedirectResponse
+    {
+        $user = $request->user();
+
+        $user->forceFill(['password' => $request->validated('password'), 'remember_token' => Str::random(60)])->save();
+
+        if (config('session.driver') === 'database') {
+            DB::table(config('session.table', 'sessions'))->where('user_id', $user->id)->where('id', '!=', $request->session()->getId())->delete();
+        }
+
+        return back()->with('password-status', 'Your password has been changed.');
     }
 
     /**

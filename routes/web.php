@@ -104,6 +104,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     Route::get('profile', [ProfileController::class, 'show'])->name('profile.show');
+    Route::post('profile/password', [ProfileController::class, 'updatePassword'])->middleware('throttle:6,1')->name('profile.password.update');
 
     Route::get('share-outs', [ShareOutListController::class, 'index'])->name('share-outs.index');
     Route::get('member-share-outs', [MemberShareOutListController::class, 'index'])->name('member-share-outs.index');
