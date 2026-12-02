@@ -56,11 +56,17 @@
                 <td>{{ $user->last_login_at?->diffForHumans() ?? 'Never' }}</td>
                 <td>
                   @if ($user->email !== null && ! $user->hasVerifiedEmail())
+                    <div class="d-flex flex-wrap gap-1">
+                    <form method="POST" action="{{ route('users.resend-verification', $user) }}">
+                      @csrf
+                      <button type="submit" class="btn btn-outline-secondary btn-sm"><i class="bi bi-envelope-arrow-up"></i> Resend link</button>
+                    </form>
                     <form method="POST" action="{{ route('users.verify-email', $user) }}" onsubmit="return confirm('Mark the email of {{ e($user->name) }} as verified? Only do this once you have confirmed it belongs to them: password reset links are sent to a verified email.')">
                       @csrf
                       @method('PATCH')
                       <button type="submit" class="btn btn-outline-success btn-sm"><i class="bi bi-patch-check"></i> Verify email</button>
                     </form>
+                    </div>
                   @endif
                 </td>
               </tr>

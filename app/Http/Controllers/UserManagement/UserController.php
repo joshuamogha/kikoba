@@ -35,6 +35,24 @@ class UserController extends Controller
     }
 
     /**
+     * Send a user a new verification link. The email is sent through the queue, so a queue worker must be running.
+     */
+    public function resendVerificationEmail(User $user): RedirectResponse
+    {
+        if ($user->email === null) {
+            return back()->with('error', "{$user->name} has no email address to verify.");
+        }
+
+        if ($user->hasVerifiedEmail()) {
+            return back()->with('status', "The email of {$user->name} is already verified.");
+        }
+
+        $user->sendEmailVerificationNotification();
+
+        return back()->with('status', "A new verification link is being sent to {$user->email}.");
+    }
+
+    /**
      * Mark a user's email address as verified, for platform admins who have confirmed it another way. A verified email is the one
      * a forgotten password is recovered through, so this is logged with who did it.
      */

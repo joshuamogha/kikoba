@@ -2,6 +2,8 @@
 
 use App\Models\UserManagement\User;
 use App\Notifications\QueuedResetPassword;
+use App\Notifications\QueuedVerifyEmail;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -70,4 +72,53 @@ test('after verifying, the user can be sent a password reset link by email', fun
     $this->post(route('password.email'), ['login' => '0712345678']);
 
     Notification::assertSentTo($user, QueuedResetPassword::class);
+});
+
+test('a platform admin can send a new verification link, which goes through the queue', function () {
+    Notification::fake();
+    $admin = User::factory()->platformAdmin()->create();
+    $user = User::factory()->unverified()->create(['email' => 'asha@example.com']);
+
+    $this->actingAs($admin)->post(route('users.resend-verification', $user))
+        ->assertSessionHas('status', 'A new verification link is being sent to asha@example.com.');
+
+    Notification::assertSentTo($user, QueuedVerifyEmail::class);
+    expect(new QueuedVerifyEmail)->toBeInstanceOf(ShouldQueue::class)->and($user->refresh()->hasVerifiedEmail())->toBeFalse();
+});
+
+test('no link is sent to someone without an email or with one already verified', function () {
+    Notification::fake();
+    $admin = User::factory()->platformAdmin()->create();
+
+    $this->actingAs($admin)->post(route('users.resend-verification', User::factory()->withoutEmail()->create(['name' => 'Neema'])))
+        ->assertSessionHas('error', 'Neema has no email address to verify.');
+    $this->post(route('users.resend-verification', User::factory()->create()))->assertSessionHas('status');
+
+    Notification::assertNothingSent();
+});
+
+test('only platform admins can send the link', function () {
+    Notification::fake();
+    $user = User::factory()->unverified()->create();
+
+    $this->post(route('users.resend-verification', $user))->assertRedirect(route('login'));
+    $this->actingAs(User::factory()->create())->post(route('users.resend-verification', $user))->assertForbidden();
+
+    Notification::assertNothingSent();
+});
+
+test('the Users page offers both buttons for an unverified email and the link can be sent only so often', function () {
+    Notification::fake();
+    $admin = User::factory()->platformAdmin()->create();
+    $user = User::factory()->unverified()->create();
+
+    $page = $this->actingAs($admin)->get(route('users.index'))->assertOk();
+
+    expect(substr_count($page->getContent(), 'Resend link</button>'))->toBe(1)->and(substr_count($page->getContent(), 'Verify email</button>'))->toBe(1);
+
+    foreach (range(1, 6) as $attempt) {
+        $this->post(route('users.resend-verification', $user));
+    }
+
+    $this->post(route('users.resend-verification', $user))->assertStatus(429);
 });
