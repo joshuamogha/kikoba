@@ -238,6 +238,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::post('share-outs/{share_out}/payments', [ShareOutPaymentController::class, 'store'])->name('share-outs.payments.store');
     });
     Route::get('users', [UserController::class, 'index'])->middleware('can:platform-admin')->name('users.index');
+    Route::patch('users/{user}/verify-email', [UserController::class, 'verifyEmail'])->middleware('can:platform-admin')->name('users.verify-email');
 });
 
 Route::middleware(['auth', 'phone.verified', 'can:platform-admin'])->group(function () {

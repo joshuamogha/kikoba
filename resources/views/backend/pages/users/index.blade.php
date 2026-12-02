@@ -2,6 +2,12 @@
 @section('page_title', 'Users')
 
 @section('content')
+  @if (session('status'))
+    <div class="alert alert-success">{{ session('status') }}</div>
+  @endif
+  @if (session('error'))
+    <div class="alert alert-danger">{{ session('error') }}</div>
+  @endif
   <div class="card">
     <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
       <h3 class="card-title mb-0">All users <span class="badge text-bg-secondary">{{ $users->total() }}</span></h3>
@@ -24,6 +30,7 @@
               <th class="text-center">Groups</th>
               <th>Status</th>
               <th>Last sign in</th>
+              <th>Action</th>
             </tr>
           </thead>
           <tbody>
@@ -47,9 +54,18 @@
                   <span class="badge text-bg-{{ $user->canSignIn() ? 'success' : 'secondary' }}">{{ $user->canSignIn() ? 'Active' : 'Inactive' }}</span>
                 </td>
                 <td>{{ $user->last_login_at?->diffForHumans() ?? 'Never' }}</td>
+                <td>
+                  @if ($user->email !== null && ! $user->hasVerifiedEmail())
+                    <form method="POST" action="{{ route('users.verify-email', $user) }}" onsubmit="return confirm('Mark the email of {{ e($user->name) }} as verified? Only do this once you have confirmed it belongs to them: password reset links are sent to a verified email.')">
+                      @csrf
+                      @method('PATCH')
+                      <button type="submit" class="btn btn-outline-success btn-sm"><i class="bi bi-patch-check"></i> Verify email</button>
+                    </form>
+                  @endif
+                </td>
               </tr>
             @empty
-              <tr><td colspan="6" class="text-center text-muted py-4">No users found.</td></tr>
+              <tr><td colspan="7" class="text-center text-muted py-4">No users found.</td></tr>
             @endforelse
           </tbody>
         </table>

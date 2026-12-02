@@ -4,7 +4,9 @@ namespace App\Http\Controllers\UserManagement;
 
 use App\Http\Controllers\Controller;
 use App\Models\UserManagement\User;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 
 class UserController extends Controller
@@ -30,5 +32,26 @@ class UserController extends Controller
             ->withQueryString();
 
         return view('backend.pages.users.index', ['users' => $users, 'search' => $search]);
+    }
+
+    /**
+     * Mark a user's email address as verified, for platform admins who have confirmed it another way. A verified email is the one
+     * a forgotten password is recovered through, so this is logged with who did it.
+     */
+    public function verifyEmail(Request $request, User $user): RedirectResponse
+    {
+        if ($user->email === null) {
+            return back()->with('error', "{$user->name} has no email address to verify.");
+        }
+
+        if ($user->hasVerifiedEmail()) {
+            return back()->with('status', "The email of {$user->name} is already verified.");
+        }
+
+        $user->forceFill(['email_verified_at' => now()])->save();
+
+        Log::info("The email of user {$user->id} ({$user->email}) was verified by platform admin {$request->user()->id}.");
+
+        return back()->with('status', "The email of {$user->name} is now verified.");
     }
 }
