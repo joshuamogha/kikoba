@@ -39,6 +39,7 @@ use App\Http\Controllers\SettingManagement\MemberFineController;
 use App\Http\Controllers\SettingManagement\MemberFineImportController;
 use App\Http\Controllers\SettingManagement\SettingPageController;
 use App\Http\Controllers\SettingManagement\SiteSettingController;
+use App\Http\Controllers\SettingManagement\SmsController;
 use App\Http\Controllers\ShareManagement\GroupShareController;
 use App\Http\Controllers\ShareManagement\MemberShareOutListController;
 use App\Http\Controllers\ShareManagement\MemberShareTransactionListController;
@@ -246,6 +247,9 @@ Route::middleware(['auth', 'phone.verified', 'can:platform-admin'])->group(funct
     Route::post('group-types/{group_type}/activate', [GroupTypeController::class, 'activate'])->name('group-types.activate');
     Route::get('site-settings', [SiteSettingController::class, 'index'])->name('site-settings.index');
     Route::post('site-settings', [SiteSettingController::class, 'update'])->name('site-settings.update');
+    Route::get('sms', [SmsController::class, 'index'])->name('sms.index');
+    Route::post('sms/test', [SmsController::class, 'test'])->middleware('throttle:5,1')->name('sms.test');
+    Route::post('sms/refresh', [SmsController::class, 'refresh'])->middleware('throttle:5,1')->name('sms.refresh');
     Route::resource('relations', RelationController::class)->except(['create', 'show', 'edit']);
     Route::post('relations/{relation}/activate', [RelationController::class, 'activate'])->name('relations.activate');
 });

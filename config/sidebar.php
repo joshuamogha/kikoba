@@ -34,6 +34,7 @@ return [
             ['label' => 'Group Types', 'icon' => 'bi-diagram-3', 'route' => 'group-types.index'],
             ['label' => 'Relations', 'icon' => 'bi-heart', 'route' => 'relations.index'],
             ['label' => 'Site Settings', 'icon' => 'bi-sliders', 'route' => 'site-settings.index'],
+            ['label' => 'SMS', 'icon' => 'bi-chat-dots', 'route' => 'sms.index'],
             ['label' => 'System Roles', 'icon' => 'bi-person-lock', 'route' => null],
         ],
     ],
