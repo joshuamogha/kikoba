@@ -102,10 +102,10 @@ test('the distribution report lists average, counted and all shares with profit,
 
     // 180 in the first nine months, a 20 average, then 3 later months of 40 capped at 20: 240 counted of 300 held. The other
     // member holds 1 share, so 241 are counted and a share earns 4.15 of the 1,000.
-    $page->assertSeeInOrder(['Monthly average shares', 'Shares counted for profit', 'Total shares (all)', 'Profit to be received', 'Net payable', 'Rounded payable'])
+    $page->assertSeeInOrder(['Monthly average shares', 'Shares counted for profit', 'Total shares (all)', 'Share capital', 'Profit to be received', 'Other income', 'Net payable', 'Rounded payable'])
         ->assertSee($this->a->name)
         ->assertSee('Total counted shares:', false)->assertSee('241.00')->assertSee('4.15')
-        ->assertSeeInOrder(['20.00', '240.00', '300', '995.85', '15,000,995.85', '15,000,996.00', 'Total'], false)
+        ->assertSeeInOrder(['20.00', '240.00', '300', '15,000,000.00', '995.85', '0.00', '15,000,995.85', '15,000,996.00', 'Total'], false)
         ->assertSee('Print / Save as PDF')
         ->assertSee('Download image');
 });
@@ -116,4 +116,37 @@ test('a member sees only their own row of the report', function () {
     $this->actingAs($this->a->user)->get(route('groups.share-outs.distribution-report', [$this->group, $shareOut]))
         ->assertOk()->assertSee($this->a->name)->assertDontSee($this->b->name);
     $this->actingAs(User::factory()->create())->get(route('groups.share-outs.distribution-report', [$this->group, $shareOut]))->assertForbidden();
+});
+
+test('the report shows share capital and other income, and a carried-forward column only when there is capital carried forward', function () {
+    app(RecordSharePurchase::class)->handle($this->group, $this->a, $this->chair, 10, Carbon::parse('2025-03-01'), Carbon::parse('2025-03-01'), null, 50000, null);
+    $returned = rounded('none', 1000, [0, 0]);
+
+    $page = $this->get(route('groups.share-outs.distribution-report', [$this->group, $returned]))->assertOk();
+    $page->assertSee('Share capital')->assertSee('500,000.00')->assertDontSee('Capital carried forward');
+
+    $this->deleteJson(route('groups.share-outs.destroy', [$this->group, $returned]))->assertOk();
+
+    $carried = rounded('none', 1000, [0, 0], ['capital_policy' => 'carry_forward']);
+
+    $this->get(route('groups.share-outs.distribution-report', [$this->group, $carried]))
+        ->assertOk()->assertSeeInOrder(['Share capital', 'Capital carried forward', 'Profit to be received'])->assertSee('500,000.00');
+});
+
+test('the report header is in three columns and explains the capital and income columns', function () {
+    $shareOut = rounded('none', 1000);
+
+    $page = $this->get(route('groups.share-outs.distribution-report', [$this->group, $shareOut]))->assertOk();
+
+    $page->assertSee('grid-template-columns: repeat(3, 1fr)', false)
+        ->assertSeeInOrder(['Group:', 'Share out:', 'Currency:', 'Cycle:', 'Financial cutoff:', 'Payout rounding:', 'Profit pool:', 'Total counted shares:', 'Profit per counted share:'])
+        ->assertSee('Share capital is the value of all the member');
+});
+
+test('other income adds the income shared equally and other funds paid back', function () {
+    app(RecordSharePurchase::class)->handle($this->group, $this->a, $this->chair, 1, Carbon::parse('2025-03-01'), Carbon::parse('2025-03-01'), null, 50000, null);
+    $shareOut = rounded('none', 0);
+    MemberShareOut::query()->where('group_member_id', $this->a->id)->update(['shared_income' => 59000, 'other_entitlements' => 1000]);
+
+    $this->get(route('groups.share-outs.distribution-report', [$this->group, $shareOut->refresh()]))->assertOk()->assertSee('60,000.00');
 });

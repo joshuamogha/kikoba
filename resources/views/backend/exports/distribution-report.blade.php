@@ -10,8 +10,10 @@
     h1 { font-size: 20px; margin: 0 0 8px; }
     .bar { margin-bottom: 12px; display: flex; gap: 8px; }
     .bar button { padding: 6px 12px; cursor: pointer; }
-    .header { display: grid; grid-template-columns: repeat(3, auto); gap: 2px 28px; justify-content: start; margin-bottom: 12px; }
+    .header { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 28px; margin-bottom: 12px; }
+    .header div div { margin-bottom: 2px; }
     .header span { color: #6c757d; }
+    .notes { margin-top: 8px; color: #6c757d; font-size: 11px; }
     table { width: 100%; border-collapse: collapse; }
     th, td { border: 1px solid #adb5bd; padding: 5px 8px; text-align: left; }
     th { background: #e9ecef; }
@@ -30,8 +32,12 @@
 
   <h1>{{ $report['title'] }}</h1>
   <div class="header">
-    @foreach ($report['header'] as [$label, $value])
-      <div><span>{{ $label }}:</span> {{ $value }}</div>
+    @foreach ($report['header'] as $column)
+      <div>
+        @foreach ($column as [$label, $value])
+          <div><span>{{ $label }}:</span> {{ $value }}</div>
+        @endforeach
+      </div>
     @endforeach
   </div>
 
@@ -65,6 +71,10 @@
     @endif
   </table>
 
+  @foreach ($report['notes'] as $note)
+    <div class="notes">{{ $note }}</div>
+  @endforeach
+
   <script>
     // Draws the same table on a canvas and saves it as a PNG, so no image library is needed.
     const report = @json($report);
@@ -78,10 +88,11 @@
         return Math.max(...cells.map((text) => { measure.font = bold; return measure.measureText(String(text)).width; })) + 24;
       });
       const tableWidth = widths.reduce((sum, width) => sum + width, 0);
-      const headerLines = [report.title, ...report.header.map(([label, value]) => `${label}: ${value}`)];
-      const headerHeight = 34 + headerLines.slice(1).length * 20 + 12;
-      const height = pad * 2 + headerHeight + rowHeight * (report.rows.length + 2);
-      const width = Math.max(tableWidth, 640) + pad * 2;
+      // The header is in three columns, as on the printed page, and a note sits under the table.
+      const headerRows = Math.max(...report.header.map((column) => column.length));
+      const headerHeight = 40 + headerRows * 20 + 12;
+      const height = pad * 2 + headerHeight + rowHeight * (report.rows.length + 2) + report.notes.length * 22 + 8;
+      const width = Math.max(tableWidth, 900) + pad * 2;
       const canvas = document.createElement('canvas');
 
       canvas.width = width * scale;
@@ -94,9 +105,20 @@
       ctx.fillStyle = '#212529';
       ctx.textBaseline = 'middle';
       ctx.font = 'bold 20px Arial';
-      ctx.fillText(headerLines[0], pad, pad + 12);
+      ctx.fillText(report.title, pad, pad + 12);
       ctx.font = font;
-      headerLines.slice(1).forEach((line, index) => ctx.fillText(line, pad, pad + 40 + index * 20));
+
+      const columnWidth = (width - pad * 2) / 3;
+
+      report.header.forEach((column, columnIndex) => column.forEach(([label, value], line) => {
+        const x = pad + columnIndex * columnWidth;
+        const y = pad + 40 + line * 20;
+
+        ctx.fillStyle = '#6c757d';
+        ctx.fillText(label + ':', x, y);
+        ctx.fillStyle = '#212529';
+        ctx.fillText(value, x + ctx.measureText(label + ': ').width + 4, y);
+      }));
 
       const drawRow = (cells, top, background, weight) => {
         let left = pad;
@@ -120,6 +142,10 @@
       report.rows.forEach((row) => { top += rowHeight; drawRow(report.columns.map((column) => row[column.key]), top, '#ffffff', font); });
       top += rowHeight;
       drawRow(report.columns.map((column) => report.totals[column.key]), top, '#f8f9fa', bold);
+
+      ctx.fillStyle = '#6c757d';
+      ctx.font = '12px Arial';
+      report.notes.forEach((note, index) => ctx.fillText(note, pad, top + rowHeight + 18 + index * 22));
 
       const link = document.createElement('a');
       link.download = @json($filename) + '.png';
