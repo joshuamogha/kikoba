@@ -158,7 +158,7 @@ export default {
             this.errors = {};
 
             axios
-                .get(`${this.base}/lookup`, { params: { q: this.linkLogin } })
+                .get(`${this.base}/lookup`, { params: { q: this.linkLogin, except: this.linking.id } })
                 .then((response) => {
                     this.linkPreview = response.data.data;
                     this.linkLooked = true;

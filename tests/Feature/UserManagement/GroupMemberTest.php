@@ -366,3 +366,14 @@ test('a member who is not a leader cannot link accounts, so nobody is texted', f
 
     expect($sms->sent)->toBe([]);
 });
+
+test('the lookup for linking ignores the member being linked even when they share the phone number', function () {
+    $member = $this->group->groupMembers()->forceCreate([
+        'name' => 'Baraka Mollel', 'phone_number' => $this->outsider->phone_number, 'membership_type_id' => $this->group->groupMembers()->value('membership_type_id'),
+        'member_number' => 'M-900', 'joined_at' => today(), 'membership_status' => 'active', 'user_id' => null,
+    ]);
+    $url = route('groups.members.lookup', $this->group, false).'?q=0712345678';
+
+    $this->actingAs($this->chair)->getJson($url)->assertJsonPath('data.already_member', true);
+    $this->getJson("{$url}&except={$member->id}")->assertJsonPath('data.registered', true)->assertJsonPath('data.already_member', false);
+});

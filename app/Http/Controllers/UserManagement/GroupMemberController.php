@@ -43,7 +43,7 @@ class GroupMemberController extends Controller
     {
         Gate::authorize('manageMembers', $group);
 
-        $request->validate(['q' => ['required', 'string', 'max:255']]);
+        $request->validate(['q' => ['required', 'string', 'max:255'], 'except' => ['nullable', 'integer']]);
 
         $login = $request->string('q')->toString();
         $user = $this->findUser($login);
@@ -53,7 +53,7 @@ class GroupMemberController extends Controller
             return response()->json(['data' => null]);
         }
 
-        $existing = $this->existingMembership($group, $phone, $user);
+        $existing = $this->existingMembership($group, $phone, $user, $request->integer('except') ?: null);
 
         return response()->json(['data' => [
             'registered' => $user !== null,
@@ -267,9 +267,10 @@ class GroupMemberController extends Controller
     /**
      * The group's membership row for this phone number (or the same registered user), whatever its status.
      */
-    private function existingMembership(Group $group, string $phone, ?User $user): ?GroupMember
+    private function existingMembership(Group $group, string $phone, ?User $user, ?int $exceptMemberId = null): ?GroupMember
     {
         return $group->groupMembers()
+            ->when($exceptMemberId !== null, fn ($query) => $query->whereKeyNot($exceptMemberId))
             ->where(fn ($query) => $query
                 ->where('phone_number', $phone)
                 ->when($user !== null, fn ($inner) => $inner->orWhere('user_id', $user->id)))
