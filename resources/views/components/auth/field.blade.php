@@ -7,9 +7,11 @@
     'autofocus' => false,
     'required' => true,
     'hint' => null,
+    // Spans both columns when the field is in a two-column grid.
+    'wide' => false,
 ])
 
-<div class="sign-in-field">
+<div @class(['sign-in-field', 'is-wide' => $wide])>
     <label for="{{ $name }}">{{ $label }}@if ($required) <span class="text-danger" title="Required" aria-hidden="true">*</span>@else <span class="text-muted fw-normal">(optional)</span>@endif</label>
     @if ($type === 'password')
         <div class="password-wrap">

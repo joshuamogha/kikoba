@@ -70,3 +70,24 @@ test('duplicate phone numbers and emails are rejected', function () {
     $this->post(route('register'), registrationData(['phone_number' => '+255 712 345 678', 'email' => '']))
         ->assertSessionHasErrors('phone_number');
 });
+
+test('the sign-up form is in two columns, with the email field across both', function () {
+    $this->get(route('register'))->assertOk()
+        ->assertSee('<main class="sign-in-shell is-wide">', false)
+        ->assertSee('<div class="sign-in-grid">', false)
+        ->assertSee('<div class="sign-in-field is-wide">', false)
+        ->assertSeeInOrder(['name="name"', 'name="phone_number"', 'name="email"', 'name="password"', 'name="password_confirmation"'], false);
+
+    expect(substr_count($this->get(route('register'))->getContent(), '<div class="sign-in-field is-wide">'))->toBe(1);
+});
+
+test('the other sign-in pages keep one column', function () {
+    foreach (['login', 'password.request'] as $page) {
+        $this->get(route($page))->assertOk()->assertDontSee('sign-in-shell is-wide', false)->assertDontSee('<div class="sign-in-grid">', false);
+    }
+});
+
+test('letters in the phone field are called an invalid number, not a missing one', function () {
+    $this->post(route('register'), registrationData(['phone_number' => 'abc']))
+        ->assertSessionHasErrors(['phone_number' => 'Enter a valid Tanzanian mobile number, for example 0712345678 or +255712345678.']);
+});

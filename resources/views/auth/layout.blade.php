@@ -74,8 +74,22 @@
         .sign-in-status { background: #eaf3e3; color: #2d5a2d; padding: 12px; border-radius: 5px; font-size: 13px; }
         .sign-in-links { margin-top: 25px; font-size: 13px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
         .sign-in-links a { font-weight: 600; }
+        /* The sign-up page has more room, so its form can be in two columns. */
+        .sign-in-shell.is-wide { width: min(1120px, 100%); grid-template-columns: 5fr 7fr; }
+        .sign-in-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; align-items: start; }
+        .sign-in-grid .sign-in-field { margin: 14px 0 6px; min-width: 0; }
+        .sign-in-grid .sign-in-field.is-wide { grid-column: 1 / -1; }
+        /* With an odd number of fields and none marked wide, the last one takes the whole row. */
+        .sign-in-grid:not(:has(.is-wide)) > .sign-in-field:last-child:nth-child(odd) { grid-column: 1 / -1; }
+        .sign-in-field .form-text { font-size: 12px; margin-top: 6px; }
+        .sign-in-grid + .btn-primary { margin-top: 20px; }
+        @media (max-width: 900px) {
+            .sign-in-grid { grid-template-columns: 1fr; }
+            /* One column of fields needs no extra room, so the panels share the card as on the other pages. */
+            .sign-in-shell.is-wide { grid-template-columns: 1fr 1fr; }
+        }
         @media (max-width: 650px) {
-            .sign-in-shell { grid-template-columns: 1fr; }
+            .sign-in-shell, .sign-in-shell.is-wide { grid-template-columns: 1fr; }
             .sign-in-welcome { padding: 28px; gap: 25px; }
             .sign-in-welcome h1 { font-size: 30px; margin-bottom: 10px; }
             .sign-in-form { padding: 30px 28px; }
@@ -84,7 +98,7 @@
     @include('partials.site-head', ['pageTitle' => $__env->yieldContent('title'), 'public' => false])
 </head>
 <body class="sign-in-page">
-    <main class="sign-in-shell">
+    <main class="sign-in-shell @yield('shell_class')">
         <section class="sign-in-welcome">
             <div class="d-flex flex-column gap-2 align-items-start">
                 <a href="{{ route('home') }}" class="brand d-flex align-items-center gap-2">

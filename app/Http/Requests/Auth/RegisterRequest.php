@@ -25,8 +25,12 @@ class RegisterRequest extends FormRequest
     {
         $email = Str::lower(trim($this->string('email')->toString()));
 
+        $raw = $this->string('phone_number')->toString();
+        $phone = User::normalizePhone($raw);
+
         $this->merge([
-            'phone_number' => User::normalizePhone($this->string('phone_number')->toString()),
+            // Text with no digits is kept as typed, so the person is told the number is not valid rather than missing.
+            'phone_number' => $phone === '' ? $raw : $phone,
             'email' => $email === '' ? null : $email,
         ]);
     }
