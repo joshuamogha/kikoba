@@ -19,7 +19,7 @@
                             <div class="mt-2"><span v-for="role in member.roles" :key="role" class="badge text-bg-info me-1">{{ role }}</span></div>
                         </div>
                     </div>
-                    <a :href="`/members`" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> All members</a>
+                    <a :href="`/groups/${member.group.id}/members`" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> All members</a>
                 </div>
 
                 <div class="row g-3 mt-2 text-center">
@@ -41,11 +41,26 @@
 
         <ContributionCalendar v-if="active === 'monthly'" :key="'monthly'" :member-id="memberId" :fixed-group-id="member.group.id" />
 
+        <div v-else-if="active === 'actions' && member.manage" class="card">
+            <div class="list-group list-group-flush">
+                <div v-for="action in actions" :key="action.title" class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <div>
+                        <div class="fw-semibold">{{ action.title }}</div>
+                        <div class="small text-muted">{{ action.text }}</div>
+                    </div>
+                    <button @click="action.run" class="btn" :class="action.button"><i class="bi" :class="action.icon"></i> {{ action.label }}</button>
+                </div>
+            </div>
+        </div>
+
         <div v-else class="card">
             <div class="card-body">
                 <MemberRecords :key="active" :member-id="memberId" :type="active" :columns="current.columns" />
             </div>
         </div>
+
+        <MemberActions v-if="member.manage" ref="actions" :group-id="member.group.id" :membership-types="member.manage.options.membership_types"
+            :assignable-roles="member.manage.options.assignable_roles" :members="[member.manage.row]" @changed="load" @deleted="backToList" />
     </div>
 </template>
 
@@ -91,12 +106,37 @@ export default {
     data() {
         const hash = window.location.hash.replace("#", "");
 
-        return { member: null, tabs, active: tabs.some((tab) => tab.key === hash) ? hash : tabs[0].key };
+        return { member: null, active: hash === "actions" || tabs.some((tab) => tab.key === hash) ? hash : tabs[0].key };
     },
 
     computed: {
+        // Leaders and the treasurer also get the Actions tab.
+        tabs() {
+            return this.member?.can_manage ? [...tabs, { key: "actions", title: "Actions", columns: [] }] : tabs;
+        },
+
         current() {
             return this.tabs.find((tab) => tab.key === this.active);
+        },
+
+        /**
+         * Everything that can be done to this member, each with what it does. Only what applies to the member is listed.
+         */
+        actions() {
+            const row = this.member.manage.row;
+            const run = (method) => () => this.$refs.actions[method](row);
+            const active = row.membership_status === "active";
+
+            return [
+                { title: "Edit details", text: "Change the name, phone number or membership type.", label: "Edit", icon: "bi-pencil", button: "btn-secondary", run: run("openEdit") },
+                !row.has_account && row.membership_status !== "exited" && { title: "Link to a registered account", text: "Connect this member to the account of a person who has registered, so they can sign in and see the group.", label: "Link account", icon: "bi-link-45deg", button: "btn-primary", run: run("openLink") },
+                active && { title: "Roles", text: "Give or end roles such as Treasurer or Secretary.", label: "Manage roles", icon: "bi-person-badge", button: "btn-info", run: run("openRoles") },
+                active
+                    ? { title: "Suspend", text: "Pause the membership. Their records are kept and they can be reinstated.", label: "Suspend", icon: "bi-pause-circle", button: "btn-warning", run: () => this.$refs.actions.setStatus(row, "suspended") }
+                    : { title: "Reinstate", text: "Make this member active again.", label: "Reinstate", icon: "bi-play-circle", button: "btn-success", run: () => this.$refs.actions.setStatus(row, "active") },
+                row.membership_status !== "exited" && { title: "Remove from the group", text: "They leave the group and their roles end. All their records are kept.", label: "Remove", icon: "bi-box-arrow-right", button: "btn-warning", run: run("openExit") },
+                { title: "Delete", text: "Only possible for a member with no contributions, loans, shares or fines. Otherwise suspend them or remove them from the group.", label: "Delete", icon: "bi-trash", button: "btn-danger", run: run("askDelete") },
+            ].filter(Boolean);
         },
 
         tiles() {
@@ -116,13 +156,28 @@ export default {
     },
 
     created() {
-        axios
-            .get(`/members/${this.memberId}`)
-            .then((response) => (this.member = response.data.data))
-            .catch((error) => this.$toast.error(error.response?.data?.message ?? "Something went wrong. Please try again."));
+        this.load();
     },
 
     methods: {
+        load() {
+            axios
+                .get(`/members/${this.memberId}`)
+                .then((response) => {
+                    this.member = response.data.data;
+
+                    // The Actions tab is only for those who manage the group.
+                    if (this.active === "actions" && !this.member.can_manage) {
+                        this.active = tabs[0].key;
+                    }
+                })
+                .catch((error) => this.$toast.error(error.response?.data?.message ?? "Something went wrong. Please try again."));
+        },
+
+        backToList() {
+            window.location.href = `/groups/${this.member.group.id}/members`;
+        },
+
         select(key) {
             this.active = key;
             window.history.replaceState(null, "", `#${key}`);

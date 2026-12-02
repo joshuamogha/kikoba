@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\UserManagement;
 
+use App\Actions\UserManagement\BuildMemberList;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\LoanManagement\LoanGuarantorResource;
 use App\Http\Resources\LoanManagement\LoanRepaymentResource;
@@ -10,6 +11,7 @@ use App\Http\Resources\PaymentManagement\ContributionResource;
 use App\Http\Resources\PaymentManagement\PaymentTransactionResource;
 use App\Http\Resources\SettingManagement\MemberFineResource;
 use App\Http\Resources\ShareManagement\MemberShareTransactionResource;
+use App\Http\Resources\UserManagement\GroupMemberResource;
 use App\Models\ShareManagement\MemberShareTransaction;
 use App\Models\UserManagement\GroupMember;
 use Illuminate\Http\JsonResponse;
@@ -30,7 +32,7 @@ class GroupMemberProfileController extends Controller
     /**
      * Show the member's profile page, or the member's details and summary figures as JSON.
      */
-    public function show(Request $request, GroupMember $groupMember): View|JsonResponse
+    public function show(Request $request, GroupMember $groupMember, BuildMemberList $options): View|JsonResponse
     {
         $this->authorizeMember($request, $groupMember);
 
@@ -40,6 +42,7 @@ class GroupMemberProfileController extends Controller
 
         $groupMember->load(['group:id,name,currency', 'membershipType:id,name', 'user:id,email', 'groupMemberRoles' => fn ($query) => $query->active()->with('groupRole:id,name')]);
         $canManage = Gate::allows('manageMembers', $groupMember->group);
+        $request->attributes->set('can_manage', $canManage);
 
         return response()->json(['data' => [
             'id' => $groupMember->id,
@@ -57,6 +60,12 @@ class GroupMemberProfileController extends Controller
             'group' => ['id' => $groupMember->group->id, 'name' => $groupMember->group->name, 'currency' => $groupMember->group->currency],
             'roles' => $groupMember->groupMemberRoles->map(fn ($assignment) => $assignment->groupRole->name)->values(),
             'summary' => $this->summary($groupMember),
+            'can_manage' => $canManage,
+            // What the Actions tab works with: the member as the member list shows them, and the choices the actions offer.
+            'manage' => $canManage ? [
+                'row' => (new GroupMemberResource($groupMember->loadMissing('membershipType')))->resolve($request),
+                'options' => $options->options($groupMember->group),
+            ] : null,
         ]]);
     }
 

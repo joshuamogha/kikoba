@@ -2,5 +2,5 @@
 @section('page_title', 'Members')
 
 @section('content')
-  <members :groups="{{ Js::from($groups) }}"></members>
+  <member-list :groups="{{ Js::from($groups) }}"></member-list>
 @endsection

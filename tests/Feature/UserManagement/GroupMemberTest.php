@@ -52,7 +52,7 @@ test('platform admins can always manage members', function () {
 
 test('the members page and list are visible to members only', function () {
     $this->actingAs($this->plain)->get(route('groups.members.index', $this->group))
-        ->assertOk()->assertSee('<group-members', false);
+        ->assertOk()->assertSee('<member-list', false);
     $this->actingAs($this->outsider)->get(route('groups.members.index', $this->group))->assertForbidden();
     $this->actingAs($this->outsider)->getJson(route('groups.members.index', $this->group))->assertForbidden();
 });

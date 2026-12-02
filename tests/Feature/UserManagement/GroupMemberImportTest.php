@@ -35,7 +35,7 @@ test('the template is a csv with the two column headings and sample rows', funct
 });
 
 test('the members page lists the chosen group\'s members and shows the import option only to leaders', function () {
-    $this->actingAs($this->plain)->get(route('members.index'))->assertOk()->assertSee('<members', false);
+    $this->actingAs($this->plain)->get(route('members.index'))->assertOk()->assertSee('<member-list', false);
 
     $this->actingAs($this->plain)->getJson(route('members.index', ['group_id' => $this->group->id]))
         ->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('can_manage', false);

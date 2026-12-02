@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers\UserManagement;
 
+use App\Actions\UserManagement\BuildMemberList;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\UserManagement\LinkGroupMemberRequest;
 use App\Http\Requests\UserManagement\StoreGroupMemberRequest;
 use App\Http\Requests\UserManagement\UpdateGroupMemberRequest;
 use App\Http\Requests\UserManagement\UpdateGroupMemberStatusRequest;
 use App\Http\Resources\UserManagement\GroupMemberResource;
-use App\Models\ShareManagement\MemberShareTransaction;
 use App\Models\UserManagement\Group;
 use App\Models\UserManagement\GroupMember;
 use App\Models\UserManagement\GroupRole;
@@ -24,47 +24,15 @@ class GroupMemberController extends Controller
     /**
      * Show the members page, or the paginated member list (search and status filter) as JSON.
      */
-    public function index(Request $request, Group $group): View|JsonResponse
+    public function index(Request $request, Group $group, BuildMemberList $list): View|JsonResponse
     {
         Gate::authorize('view', $group);
 
-        $canManage = Gate::allows('manageMembers', $group);
-
         if (! $request->expectsJson()) {
-            return view('backend.pages.groups.members', [
-                'group' => $group,
-                'canManage' => $canManage,
-                'membershipTypes' => $group->membershipTypes()->where('is_active', true)->orderBy('display_order')->get(['id', 'name']),
-                'assignableRoles' => $this->assignableRoles($group),
-            ]);
+            return view('backend.pages.groups.members', ['group' => $group]);
         }
 
-        $request->attributes->set('can_manage', $canManage);
-
-        $search = trim($request->string('q')->toString());
-        $status = $request->string('status')->toString();
-
-        $holdings = fn ($query) => $query->holdings();
-
-        $members = $group->groupMembers()
-            ->withSum(['memberShareTransactions as shares_count' => $holdings], MemberShareTransaction::signed('number_of_shares'))
-            ->withSum(['memberShareTransactions as shares_amount' => $holdings], MemberShareTransaction::signed('total_amount'))
-            ->with([
-                'user:id,email',
-                'membershipType:id,name',
-                'groupMemberRoles' => fn ($query) => $query->active()->with('groupRole:id,name'),
-            ])
-            ->when(in_array($status, ['active', 'suspended', 'exited'], true), fn ($query) => $query->where('membership_status', $status))
-            ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
-                ->where('member_number', 'like', "%{$search}%")
-                ->orWhere('name', 'like', "%{$search}%")
-                ->orWhere('phone_number', 'like', '%'.User::phoneSearchTerm($search).'%')
-                ->orWhereHas('user', fn ($user) => $user->where('email', 'like', "%{$search}%"))))
-            ->orderBy('member_number')
-            ->paginate(15)
-            ->withQueryString();
-
-        return GroupMemberResource::collection($members)->response();
+        return $list->handle($request, $group, Gate::allows('manageMembers', $group));
     }
 
     /**
@@ -274,24 +242,6 @@ class GroupMemberController extends Controller
             || $member->paymentTransactions()->exists()
             || $member->memberShareOuts()->exists()
             || $member->memberShareTransactions()->exists();
-    }
-
-    /**
-     * Roles a leader can assign: system roles except Member, plus the group's active custom roles.
-     *
-     * @return array<int, array{id: int, name: string, custom: bool}>
-     */
-    private function assignableRoles(Group $group): array
-    {
-        return GroupRole::query()
-            ->where('status', 'active')
-            ->where('name', '!=', GroupRole::MEMBER)
-            ->where(fn ($query) => $query->whereNull('group_id')->orWhere('group_id', $group->id))
-            ->orderByRaw('group_id is not null')
-            ->orderBy('id')
-            ->get()
-            ->map(fn (GroupRole $role) => ['id' => $role->id, 'name' => $role->name, 'custom' => $role->group_id !== null])
-            ->all();
     }
 
     /**
