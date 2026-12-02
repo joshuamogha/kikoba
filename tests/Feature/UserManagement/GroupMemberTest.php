@@ -1,8 +1,10 @@
 <?php
 
+use App\Models\SmsManagement\SmsMessage;
 use App\Models\UserManagement\GroupMember;
 use App\Models\UserManagement\GroupMemberRole;
 use App\Models\UserManagement\User;
+use App\Support\Sms\SmsResult;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -314,4 +316,53 @@ test('a suspended leader loses management rights', function () {
     $this->actingAs($this->secretary)
         ->postJson(route('groups.members.store', $this->group), newMember())
         ->assertForbidden();
+});
+
+test('the person is texted when an account is linked to their membership', function () {
+    $sms = fakeSms();
+    $this->actingAs($this->chair)->postJson(route('groups.members.store', $this->group), newMember(['login' => '0765000111', 'name' => 'Mama Salma']))->assertCreated();
+    $member = $this->group->groupMembers()->where('phone_number', '255765000111')->firstOrFail();
+
+    // Adding someone without an account sends nothing.
+    expect($sms->sent)->toBe([]);
+
+    $this->patchJson(route('groups.members.link', [$this->group, $member]), ['login' => '0712345678'])->assertOk();
+
+    expect($sms->sent)->toHaveCount(1)
+        ->and($sms->sent[0]['to'])->toBe('255712345678')
+        ->and($sms->sent[0]['message'])->toContain('Hello Mama,', $this->group->name, $member->member_number, route('login'))
+        ->and(strlen($sms->sent[0]['message']))->toBeLessThan(200)
+        ->and(SmsMessage::query()->sole())->purpose->toBe('member_linked')->user_id->toBe($this->outsider->id)->status->toBe('queued');
+});
+
+test('adding a person who already has an account texts them too', function () {
+    $sms = fakeSms();
+
+    $this->actingAs($this->chair)->postJson(route('groups.members.store', $this->group), newMember(['login' => '0712345678', 'name' => 'Baraka Mollel']))
+        ->assertCreated()->assertJsonPath('message', 'Member added and linked to their account. We are texting them.');
+
+    expect($sms->sent)->toHaveCount(1)->and($sms->sent[0]['to'])->toBe('255712345678');
+});
+
+test('nothing is texted when linking is refused, and a gateway failure does not stop the link', function () {
+    $sms = fakeSms();
+    $this->actingAs($this->chair)->postJson(route('groups.members.store', $this->group), newMember(['login' => '0765000111', 'name' => 'Mama Salma']))->assertCreated();
+    $member = $this->group->groupMembers()->where('phone_number', '255765000111')->firstOrFail();
+
+    $this->patchJson(route('groups.members.link', [$this->group, $member]), ['login' => '0700000000'])->assertUnprocessable();
+    expect($sms->sent)->toBe([]);
+
+    $sms->answer = SmsResult::failed('BALANCE', 'No balance');
+    $this->patchJson(route('groups.members.link', [$this->group, $member]), ['login' => '0712345678'])->assertOk();
+
+    expect($member->refresh()->user_id)->toBe($this->outsider->id)
+        ->and(SmsMessage::query()->sole())->status->toBe('failed');
+});
+
+test('a member who is not a leader cannot link accounts, so nobody is texted', function () {
+    $sms = fakeSms();
+
+    $this->actingAs($this->plain)->patchJson(route('groups.members.link', [$this->group, $this->group->groupMembers()->firstOrFail()]), ['login' => '0712345678'])->assertForbidden();
+
+    expect($sms->sent)->toBe([]);
 });

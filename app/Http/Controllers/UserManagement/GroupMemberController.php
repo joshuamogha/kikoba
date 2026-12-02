@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\UserManagement;
 
 use App\Actions\UserManagement\BuildMemberList;
+use App\Actions\UserManagement\NotifyMemberLinked;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\UserManagement\LinkGroupMemberRequest;
 use App\Http\Requests\UserManagement\StoreGroupMemberRequest;
@@ -68,7 +69,7 @@ class GroupMemberController extends Controller
      * Add a person by phone number and name. A phone number that belongs to a registered user links to their
      * account; any other number becomes a member without an account. A phone number is unique within a group.
      */
-    public function store(StoreGroupMemberRequest $request, Group $group): JsonResponse
+    public function store(StoreGroupMemberRequest $request, Group $group, NotifyMemberLinked $notify): JsonResponse
     {
         $login = $request->string('login')->toString();
         $user = $this->findUser($login);
@@ -129,7 +130,11 @@ class GroupMemberController extends Controller
             return $member;
         }
 
-        return $this->memberResponse($request, $member, $member->isLinked() ? 'Member added and linked to their account.' : 'Member added (no account yet).', 201);
+        if ($member->isLinked()) {
+            $notify->handle($member);
+        }
+
+        return $this->memberResponse($request, $member, $member->isLinked() ? 'Member added and linked to their account. We are texting them.' : 'Member added (no account yet).', 201);
     }
 
     /**
@@ -149,7 +154,7 @@ class GroupMemberController extends Controller
     /**
      * Connect a member who has no account to a registered user, confirmed by a leader.
      */
-    public function link(LinkGroupMemberRequest $request, Group $group, GroupMember $groupMember): JsonResponse
+    public function link(LinkGroupMemberRequest $request, Group $group, GroupMember $groupMember, NotifyMemberLinked $notify): JsonResponse
     {
         if ($groupMember->isLinked()) {
             return $this->failure('login', 'This member already has an account linked.');
@@ -166,8 +171,9 @@ class GroupMemberController extends Controller
         }
 
         $groupMember->update(['user_id' => $user->id]);
+        $notify->handle($groupMember->refresh());
 
-        return $this->memberResponse($request, $groupMember, 'Account linked. They can now sign in and see this group.');
+        return $this->memberResponse($request, $groupMember, 'Account linked. They can now sign in and see this group, and we are texting them.');
     }
 
     /**
