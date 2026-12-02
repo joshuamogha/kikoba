@@ -53,7 +53,7 @@ test('searching by a typed number finds it however it is stored', function () {
     User::factory()->create(['name' => 'Zainab Mrisho', 'phone_number' => '0765999888']);
 
     foreach (['0712000', '+255 712 000', '255712000', '712000'] as $term) {
-        $this->actingAs($admin)->get(route('users.index', ['q' => $term]))->assertSee('Baraka Mollel')->assertDontSee('Zainab Mrisho');
+        expect(collect($this->actingAs($admin)->getJson(route('users.index', ['q' => $term]))->json('data'))->pluck('name')->all())->toBe(['Baraka Mollel']);
     }
 });
 

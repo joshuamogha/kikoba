@@ -48,15 +48,16 @@ test('a user without an email, or with a verified one, is left alone', function 
     expect($none->refresh()->email_verified_at)->toBeNull()->and($verified->refresh()->email_verified_at->equalTo($verifiedAt))->toBeTrue();
 });
 
-test('the Users page offers the button only for emails that are not verified', function () {
+test('the users list marks which users can have their email verified', function () {
     $admin = User::factory()->platformAdmin()->create(['name' => 'Admin Person']);
     User::factory()->unverified()->create(['name' => 'Unverified Una']);
     User::factory()->withoutEmail()->create(['name' => 'Nomail Nina']);
 
-    $page = $this->actingAs($admin)->get(route('users.index'))->assertOk();
+    $users = collect($this->actingAs($admin)->getJson(route('users.index'))->assertOk()->json('data'))->keyBy('name');
 
-    expect(substr_count($page->getContent(), 'Verify email</button>'))->toBe(1);
-    $page->assertSee('Unverified Una');
+    expect($users['Unverified Una']['can_verify_email'])->toBeTrue()
+        ->and($users['Nomail Nina']['can_verify_email'])->toBeFalse()
+        ->and($users['Admin Person']['can_verify_email'])->toBeFalse();
 });
 
 test('after verifying, the user can be sent a password reset link by email', function () {
@@ -107,18 +108,30 @@ test('only platform admins can send the link', function () {
     Notification::assertNothingSent();
 });
 
-test('the Users page offers both buttons for an unverified email and the link can be sent only so often', function () {
+test('the link can be sent only six times a minute', function () {
     Notification::fake();
     $admin = User::factory()->platformAdmin()->create();
     $user = User::factory()->unverified()->create();
 
-    $page = $this->actingAs($admin)->get(route('users.index'))->assertOk();
-
-    expect(substr_count($page->getContent(), 'Resend link</button>'))->toBe(1)->and(substr_count($page->getContent(), 'Verify email</button>'))->toBe(1);
-
     foreach (range(1, 6) as $attempt) {
-        $this->post(route('users.resend-verification', $user));
+        $this->actingAs($admin)->post(route('users.resend-verification', $user));
     }
 
     $this->post(route('users.resend-verification', $user))->assertStatus(429);
+});
+
+test('the Users screen verifies and resends over JSON, and is told when there is nothing to do', function () {
+    Notification::fake();
+    $admin = User::factory()->platformAdmin()->create();
+    $user = User::factory()->unverified()->create(['name' => 'Asha Juma', 'email' => 'asha@example.com']);
+
+    $this->actingAs($admin)->postJson(route('users.resend-verification', $user))
+        ->assertOk()->assertJsonPath('message', 'A new verification link is being sent to asha@example.com.');
+    Notification::assertSentTo($user, QueuedVerifyEmail::class);
+
+    $this->patchJson(route('users.verify-email', $user))->assertOk()->assertJsonPath('message', 'The email of Asha Juma is now verified.');
+    expect($user->refresh()->hasVerifiedEmail())->toBeTrue();
+
+    $this->patchJson(route('users.verify-email', User::factory()->withoutEmail()->create(['name' => 'Neema'])))
+        ->assertUnprocessable()->assertJsonPath('message', 'Neema has no email address to verify.');
 });

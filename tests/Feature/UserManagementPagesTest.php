@@ -35,15 +35,12 @@ test('the users page lists and searches users', function () {
     User::factory()->create(['name' => 'Baraka Mollel', 'phone_number' => '0712000111']);
     User::factory()->create(['name' => 'Zainab Mrisho', 'phone_number' => '0765999888']);
 
-    $this->actingAs($viewer)->get(route('users.index'))
-        ->assertOk()
-        ->assertSee('Baraka Mollel')
-        ->assertSee('Zainab Mrisho');
+    $this->actingAs($viewer)->get(route('users.index'))->assertOk()->assertSee('<user-list', false);
 
-    $this->actingAs($viewer)->get(route('users.index', ['q' => '0712000']))
-        ->assertOk()
-        ->assertSee('Baraka Mollel')
-        ->assertDontSee('Zainab Mrisho');
+    $names = fn (array $query = []) => collect($this->getJson(route('users.index', $query))->assertOk()->json('data'))->pluck('name')->all();
+
+    expect($names())->toContain('Baraka Mollel', 'Zainab Mrisho')
+        ->and($names(['q' => '0712000']))->toBe(['Baraka Mollel']);
 });
 
 test('the profile page shows the user and their group memberships', function () {
