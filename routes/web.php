@@ -240,6 +240,8 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     });
     Route::get('users', [UserController::class, 'index'])->middleware('can:platform-admin')->name('users.index');
     Route::post('users/{user}/resend-verification', [UserController::class, 'resendVerificationEmail'])->middleware(['can:platform-admin', 'throttle:6,1'])->name('users.resend-verification');
+    Route::post('users/{user}/resend-phone-code', [UserController::class, 'resendPhoneCode'])->middleware(['can:platform-admin', 'throttle:6,1'])->name('users.resend-phone-code');
+    Route::patch('users/{user}/verify-phone', [UserController::class, 'verifyPhone'])->middleware('can:platform-admin')->name('users.verify-phone');
     Route::patch('users/{user}/verify-email', [UserController::class, 'verifyEmail'])->middleware('can:platform-admin')->name('users.verify-email');
 });
 

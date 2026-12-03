@@ -42,7 +42,11 @@
                                     style="width: 32px; height: 32px; font-size: 12px;">{{ user.initials }}</span>
                                 {{ user.name }}
                             </td>
-                            <td>{{ user.phone }}</td>
+                            <td>
+                                {{ user.phone }}
+                                <i v-if="user.phone_verified" class="bi bi-patch-check-fill text-success" title="Phone verified"></i>
+                                <i v-else class="bi bi-exclamation-circle text-warning" title="Phone not verified"></i>
+                            </td>
                             <td>
                                 {{ user.email }}
                                 <template v-if="user.email">
@@ -56,11 +60,17 @@
                             </td>
                             <td>{{ user.last_login ?? "Never" }}</td>
                             <td>
-                                <div v-if="user.can_verify_email" class="d-flex flex-wrap gap-1">
-                                    <button @click="resend(user)" class="btn btn-outline-secondary btn-sm" :disabled="busy">
+                                <div v-if="user.can_verify_phone || user.can_verify_email" class="d-flex flex-wrap gap-1">
+                                    <button v-if="user.can_verify_phone" @click="resendCode(user)" class="btn btn-outline-secondary btn-sm" :disabled="busy">
+                                        <i class="bi bi-chat-dots"></i> Resend code
+                                    </button>
+                                    <button v-if="user.can_verify_phone" @click="confirming = { type: 'phone', user }" class="btn btn-outline-success btn-sm" :disabled="busy">
+                                        <i class="bi bi-patch-check"></i> Verify phone
+                                    </button>
+                                    <button v-if="user.can_verify_email" @click="resend(user)" class="btn btn-outline-secondary btn-sm" :disabled="busy">
                                         <i class="bi bi-envelope-arrow-up"></i> Resend link
                                     </button>
-                                    <button @click="confirming = user" class="btn btn-outline-success btn-sm" :disabled="busy">
+                                    <button v-if="user.can_verify_email" @click="confirming = { type: 'email', user }" class="btn btn-outline-success btn-sm" :disabled="busy">
                                         <i class="bi bi-patch-check"></i> Verify email
                                     </button>
                                 </div>
@@ -79,12 +89,18 @@
         </div>
 
         <ConfirmModal v-if="confirming" @close="confirming = null">
-            <template v-slot:header><h4>Verify email</h4></template>
+            <template v-slot:header><h4>Verify {{ confirming.type }}</h4></template>
             <template v-slot:body>
-                Mark the email of <strong>{{ confirming.name }}</strong> ({{ confirming.email }}) as verified? Only do this once you have confirmed it
-                belongs to them: password reset links are sent to a verified email.
+                <template v-if="confirming.type === 'phone'">
+                    Mark the phone number of <strong>{{ confirming.user.name }}</strong> ({{ confirming.user.phone }}) as verified without a code? Only do this once you
+                    have confirmed the number belongs to them: it is how they sign in and receive messages.
+                </template>
+                <template v-else>
+                    Mark the email of <strong>{{ confirming.user.name }}</strong> ({{ confirming.user.email }}) as verified? Only do this once you have confirmed it
+                    belongs to them: password reset links are sent to a verified email.
+                </template>
             </template>
-            <template v-slot:footer><button @click="verify" class="btn btn-success">Verify email</button></template>
+            <template v-slot:footer><button @click="verify" class="btn btn-success">Verify {{ confirming.type }}</button></template>
         </ConfirmModal>
     </div>
 </template>
@@ -146,11 +162,15 @@ export default {
             this.act(axios.post(`/users/${user.id}/resend-verification`));
         },
 
+        resendCode(user) {
+            this.act(axios.post(`/users/${user.id}/resend-phone-code`));
+        },
+
         verify() {
-            const user = this.confirming;
+            const { type, user } = this.confirming;
 
             this.confirming = null;
-            this.act(axios.patch(`/users/${user.id}/verify-email`));
+            this.act(axios.patch(`/users/${user.id}/verify-${type}`));
         },
 
         act(request) {

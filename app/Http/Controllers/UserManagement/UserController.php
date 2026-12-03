@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\UserManagement;
 
+use App\Actions\UserManagement\SendPhoneVerificationCode;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserManagement\UserResource;
 use App\Models\UserManagement\Group;
+use App\Models\UserManagement\PhoneVerificationCode;
 use App\Models\UserManagement\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -85,6 +87,39 @@ class UserController extends Controller
         Log::info("The email of user {$user->id} ({$user->email}) was verified by platform admin {$request->user()->id}.");
 
         return $this->answer($request, "The email of {$user->name} is now verified.");
+    }
+
+    /**
+     * Send a user a new phone verification code, for someone who never received theirs. It is queued like every code, and the same
+     * waiting time and hourly limit apply, because each code is an SMS that is paid for.
+     */
+    public function resendPhoneCode(Request $request, User $user, SendPhoneVerificationCode $send): JsonResponse
+    {
+        if ($user->hasVerifiedPhone()) {
+            return $this->answer($request, "The phone number of {$user->name} is already verified.");
+        }
+
+        $send->handle($user);
+
+        return $this->answer($request, "A new code is being sent to {$user->phone_number}.");
+    }
+
+    /**
+     * Mark a user's phone number as verified, for platform admins who have confirmed it another way. Codes still waiting to be used
+     * are discarded, and who did it is logged.
+     */
+    public function verifyPhone(Request $request, User $user): JsonResponse
+    {
+        if ($user->hasVerifiedPhone()) {
+            return $this->answer($request, "The phone number of {$user->name} is already verified.");
+        }
+
+        $user->forceFill(['phone_verified_at' => now()])->save();
+        PhoneVerificationCode::query()->where('user_id', $user->id)->whereNull('used_at')->delete();
+
+        Log::info("The phone number of user {$user->id} ({$user->phone_number}) was verified by platform admin {$request->user()->id}.");
+
+        return $this->answer($request, "The phone number of {$user->name} is now verified.");
     }
 
     /**

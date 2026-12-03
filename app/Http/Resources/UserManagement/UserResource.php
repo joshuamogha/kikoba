@@ -30,6 +30,8 @@ class UserResource extends JsonResource
             'is_active' => $this->canSignIn(),
             'last_login' => $this->last_login_at?->diffForHumans(),
             // An email that is there but not verified can be verified or sent a new link.
+            // A phone number that is not verified can be verified, or sent a new code.
+            'can_verify_phone' => ! $this->hasVerifiedPhone(),
             'can_verify_email' => $this->email !== null && ! $this->hasVerifiedEmail(),
         ];
     }
