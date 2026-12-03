@@ -57,7 +57,7 @@ class StoreLoanGuarantorRequest extends GroupScopedRequest
             $application = LoanApplication::query()->findOrFail($this->integer('loan_application_id'));
 
             if ($application->group_member_id === $this->integer('group_member_id')) {
-                $validator->errors()->add('group_member_id', 'A member cannot guarantee their own loan.');
+                $validator->errors()->add('group_member_id', __('messages.loan.own_guarantee'));
             }
         }];
     }

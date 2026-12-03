@@ -12,22 +12,6 @@ use Illuminate\Http\Resources\Json\JsonResource;
 class LoanApplicationResource extends JsonResource
 {
     /**
-     * The loan's maturity date once it is given; before that the date it would end if given today. None for rejected or cancelled ones.
-     */
-    private function endDate(): ?string
-    {
-        if ($this->loan !== null) {
-            return $this->loan->maturity_date->toDateString();
-        }
-
-        if (! in_array($this->status, ['submitted', 'approved'], true)) {
-            return null;
-        }
-
-        return $this->loanProduct->endDateFor($this->duration_months, today())->toDateString();
-    }
-
-    /**
      * Expects groupMember, loanProduct (with its repaymentFrequency), loanGuarantors and loan to be loaded.
      *
      * @return array<string, mixed>

@@ -2,8 +2,9 @@
 
 namespace App\Http\Controllers\LoanManagement;
 
+use App\Actions\LoanManagement\PreviewLoanTerm;
 use App\Actions\LoanManagement\RecordExistingLoan;
-use App\Actions\PaymentManagement\ResolveFinancialCycle;
+use App\Actions\LoanManagement\SubmitLoanApplication;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PaymentManagement\Concerns\ResolvesPaymentGroup;
 use App\Http\Requests\LoanManagement\ApproveLoanApplicationRequest;
@@ -17,7 +18,6 @@ use App\Models\LoanManagement\LoanProduct;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -78,46 +78,22 @@ class LoanApplicationController extends Controller
      * The term and the date the loan would end for an amount, before anything is saved. Ranged products take the term from the amount;
      * other products from the duration sent.
      */
-    public function preview(PreviewLoanApplicationRequest $request): JsonResponse
+    public function preview(PreviewLoanApplicationRequest $request, PreviewLoanTerm $preview): JsonResponse
     {
         $product = LoanProduct::query()->with('repaymentFrequency')->findOrFail($request->validated('loan_product_id'));
-        $amount = (float) $request->validated('amount');
-        $months = $product->hasRanges() ? $product->termFor($amount) : $request->integer('duration_months');
 
-        if (! $months) {
-            return response()->json(['data' => ['term_months' => null, 'end_date' => null, 'repayment_mode' => $product->repayment_mode, 'message' => $product->hasRanges() ? 'No loan range covers this amount.' : 'Enter the duration.']]);
-        }
-
-        $from = Carbon::parse($request->validated('disbursement_date') ?? today());
-
-        return response()->json(['data' => [
-            'term_months' => $months,
-            'end_date' => $product->endDateFor($months, $from)->toDateString(),
-            'repayment_mode' => $product->repayment_mode,
-            'message' => null,
-        ]]);
+        return response()->json(['data' => $preview->handle(
+            $product,
+            (float) $request->validated('amount'),
+            $request->filled('duration_months') ? $request->integer('duration_months') : null,
+            Carbon::parse($request->validated('disbursement_date') ?? today()),
+        )]);
     }
 
-    public function store(StoreLoanApplicationRequest $request, ResolveFinancialCycle $resolveCycle): JsonResponse
+    public function store(StoreLoanApplicationRequest $request, SubmitLoanApplication $submit): JsonResponse
     {
         $group = $request->group();
-        $product = $group->loanProducts()->findOrFail($request->validated('loan_product_id'));
-
-        $application = DB::transaction(function () use ($request, $group, $product, $resolveCycle): LoanApplication {
-            $application = $group->loanApplications()->create([
-                ...$request->validated(),
-                'duration_months' => $product->termFor((float) $request->validated('requested_amount')) ?? $request->validated('duration_months'),
-                'financial_cycle_id' => $resolveCycle->handle($group, now(), $request->user()->id)->id,
-                'application_number' => 'PENDING-'.uniqid(),
-                'interest_rate' => $product->interest_rate,
-                'loan_interest_method_id' => $product->loan_interest_method_id,
-                'application_date' => now()->toDateString(),
-                'status' => 'submitted',
-            ]);
-            $application->update(['application_number' => sprintf('LA-%d-%06d', now()->year, $application->id)]);
-
-            return $application;
-        });
+        $application = $submit->handle($group, $group->loanProducts()->findOrFail($request->validated('loan_product_id')), $request->user(), $request->validated());
 
         return $this->saved($application, 'Loan application submitted.', 201);
     }

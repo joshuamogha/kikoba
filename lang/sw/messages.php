@@ -19,5 +19,15 @@ return [
         'current_wrong' => 'Nenosiri la sasa si sahihi.',
         'different' => 'Chagua nenosiri ambalo hujalitumia sasa hivi.',
     ],
+    'loan' => [
+        'outside_limits' => 'Kiasi kiko nje ya mipaka ya aina hii ya mkopo.',
+        'no_range' => 'Hakuna kiwango cha mkopo kinachofaa kiasi hiki.',
+        'duration_required' => 'Muda wa mkopo unahitajika.',
+        'duration_between' => 'Muda wa mkopo lazima uwe kati ya miezi :min na :max.',
+        'above_savings' => 'Kiasi kimezidi mara :multiplier ya akiba ya mwanachama (:limit).',
+        'open_loan' => 'Mwanachama huyu tayari ana mkopo au ombi linaloendelea.',
+        'enter_duration' => 'Weka muda wa mkopo.',
+        'own_guarantee' => 'Mwanachama hawezi kudhamini mkopo wake mwenyewe.',
+    ],
     'inactive' => 'Akaunti yako haifanyi kazi. Tafadhali wasiliana na msaada.',
 ];

@@ -22,5 +22,15 @@ return [
         'current_wrong' => 'The current password is not correct.',
         'different' => 'Choose a password you have not used just now.',
     ],
+    'loan' => [
+        'outside_limits' => 'The amount is outside this product\'s limits.',
+        'no_range' => 'No loan range covers this amount.',
+        'duration_required' => 'The duration is required.',
+        'duration_between' => 'The duration must be between :min and :max months.',
+        'above_savings' => 'The amount is more than :multiplier times the member\'s savings (:limit).',
+        'open_loan' => 'This member already has a loan or an application in progress.',
+        'enter_duration' => 'Enter the duration.',
+        'own_guarantee' => 'A member cannot guarantee their own loan.',
+    ],
     'inactive' => 'Your account is inactive. Please contact support.',
 ];

@@ -12,6 +12,9 @@ return [
     'email' => ':attribute lazima iwe barua pepe sahihi.',
     'exists' => ':attribute iliyochaguliwa si sahihi.',
     'in' => ':attribute iliyochaguliwa si sahihi.',
+    'gt' => [
+        'numeric' => ':attribute lazima iwe kubwa kuliko :value.',
+    ],
     'integer' => ':attribute lazima iwe namba kamili.',
     'max' => [
         'numeric' => ':attribute isizidi :max.',
@@ -45,5 +48,16 @@ return [
         'login' => 'Namba ya simu au barua pepe',
         'code' => 'Msimbo',
         'device_name' => 'Jina la kifaa',
+        'loan_product_id' => 'Aina ya mkopo',
+        'requested_amount' => 'Kiasi',
+        'purpose' => 'Madhumuni',
+        'duration_months' => 'Muda wa mkopo',
+        'group_member_id' => 'Mwanachama',
+        'guaranteed_amount' => 'Kiasi cha dhamana',
+        'decision' => 'Uamuzi',
+        'remarks' => 'Maelezo',
+        'amount' => 'Kiasi',
+        'disbursement_date' => 'Tarehe ya kutolewa',
+        'q' => 'Neno la kutafuta',
     ],
 ];

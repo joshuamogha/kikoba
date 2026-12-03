@@ -102,4 +102,21 @@ class LoanApplication extends Model
     {
         return $this->hasOne(Loan::class);
     }
+
+    /**
+     * The loan's maturity date once it is given; before that the date it would end if given today. None for rejected or cancelled
+     * ones. Expects loanProduct (and loan) loaded.
+     */
+    public function endDate(): ?string
+    {
+        if ($this->loan !== null) {
+            return $this->loan->maturity_date->toDateString();
+        }
+
+        if (! in_array($this->status, ['submitted', 'approved'], true)) {
+            return null;
+        }
+
+        return $this->loanProduct->endDateFor($this->duration_months, today())->toDateString();
+    }
 }

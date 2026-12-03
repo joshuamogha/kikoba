@@ -2,7 +2,12 @@
 
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\GroupController;
+use App\Http\Controllers\Api\V1\GuarantorRequestController;
+use App\Http\Controllers\Api\V1\LoanApplicationController;
+use App\Http\Controllers\Api\V1\LoanController;
+use App\Http\Controllers\Api\V1\LoanProductController;
 use App\Http\Controllers\Api\V1\MeController;
+use App\Http\Controllers\Api\V1\MemberDirectoryController;
 use App\Http\Controllers\Api\V1\MemberRecordsController;
 use App\Http\Controllers\Api\V1\SummaryController;
 use Illuminate\Support\Facades\Route;
@@ -37,6 +42,19 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::get('me/share-outs', [MemberRecordsController::class, 'shareOuts'])->name('me.share-outs');
                 Route::get('me/statement', [MemberRecordsController::class, 'statement'])->name('me.statement');
                 Route::get('me/statement.pdf', [MemberRecordsController::class, 'statementPdf'])->name('me.statement-pdf');
+
+                Route::get('loan-products', [LoanProductController::class, 'index'])->name('loan-products');
+                Route::get('loan-preview', [LoanProductController::class, 'preview'])->name('loan-preview');
+                Route::get('members/search', [MemberDirectoryController::class, 'index'])->middleware('throttle:30,1')->name('members.search');
+
+                Route::get('me/loans', [LoanController::class, 'index'])->name('me.loans');
+                Route::get('me/loans/{loan}', [LoanController::class, 'show'])->whereNumber('loan')->name('me.loans.show');
+                Route::get('me/loan-applications', [LoanApplicationController::class, 'index'])->name('me.loan-applications');
+                Route::post('me/loan-applications', [LoanApplicationController::class, 'store'])->middleware('throttle:10,1')->name('me.loan-applications.store');
+                Route::patch('me/loan-applications/{loanApplication}/cancel', [LoanApplicationController::class, 'cancel'])->whereNumber('loanApplication')->name('me.loan-applications.cancel');
+                Route::post('me/loan-applications/{loanApplication}/guarantors', [LoanApplicationController::class, 'addGuarantor'])->whereNumber('loanApplication')->name('me.loan-applications.guarantors');
+                Route::get('me/guarantor-requests', [GuarantorRequestController::class, 'index'])->name('me.guarantor-requests');
+                Route::patch('me/guarantor-requests/{guarantorRequest}/respond', [GuarantorRequestController::class, 'respond'])->whereNumber('guarantorRequest')->name('me.guarantor-requests.respond');
             });
         });
     });

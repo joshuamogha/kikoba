@@ -2,9 +2,9 @@
 
 namespace App\Http\Requests\LoanManagement;
 
+use App\Actions\LoanManagement\CheckLoanEligibility;
 use App\Http\Requests\PaymentManagement\GroupScopedRequest;
 use App\Models\LoanManagement\LoanProduct;
-use App\Models\PaymentManagement\ContributionItem;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -57,44 +57,17 @@ class StoreLoanApplicationRequest extends GroupScopedRequest
                 return;
             }
 
-            $product = LoanProduct::query()->findOrFail($this->integer('loan_product_id'));
-            $amount = (float) $this->input('requested_amount');
-            $months = $this->integer('duration_months');
-            $memberId = $this->integer('group_member_id');
+            $problems = app(CheckLoanEligibility::class)->handle(
+                $this->group(),
+                LoanProduct::query()->findOrFail($this->integer('loan_product_id')),
+                $this->integer('group_member_id'),
+                (float) $this->input('requested_amount'),
+                $this->filled('duration_months') ? $this->integer('duration_months') : null,
+            );
 
-            if ($amount < (float) $product->minimum_amount || ($product->maximum_amount !== null && $amount > (float) $product->maximum_amount)) {
-                $validator->errors()->add('requested_amount', 'The amount is outside this product\'s limits.');
-            }
-
-            if ($product->hasRanges()) {
-                if ($product->termFor($amount) === null) {
-                    $validator->errors()->add('requested_amount', 'No loan range covers this amount.');
-                }
-            } elseif (! $this->filled('duration_months')) {
-                $validator->errors()->add('duration_months', 'The duration is required.');
-            } elseif ($months < $product->minimum_duration_months || $months > $product->maximum_duration_months) {
-                $validator->errors()->add('duration_months', "The duration must be between {$product->minimum_duration_months} and {$product->maximum_duration_months} months.");
-            }
-
-            $multiplier = (float) $product->maximum_savings_multiplier;
-            $savings = (float) ContributionItem::query()
-                ->whereHas('contribution', fn ($contribution) => $contribution->where('group_member_id', $memberId)->where('status', 'approved'))
-                ->sum('amount');
-
-            if ($multiplier > 0 && $amount > $savings * $multiplier) {
-                $validator->errors()->add('requested_amount', 'The amount is more than '.$multiplier.' times the member\'s savings ('.number_format($savings * $multiplier, 2).').');
-            }
-
-            if (! $this->group()->ensureGroupSetting()->allow_multiple_loans && $this->hasOpenLoan($memberId)) {
-                $validator->errors()->add('group_member_id', 'This member already has a loan or an application in progress.');
+            foreach ($problems as [$field, $message]) {
+                $validator->errors()->add($field, $message);
             }
         }];
-    }
-
-    private function hasOpenLoan(int $memberId): bool
-    {
-        return $this->group()->loanApplications()->where('group_member_id', $memberId)->where('status', 'submitted')->exists()
-            || $this->group()->loans()->where('group_member_id', $memberId)->whereIn('status', ['active', 'overdue'])->exists()
-            || $this->group()->loanApplications()->where('group_member_id', $memberId)->where('status', 'approved')->doesntHave('loan')->exists();
     }
 }
