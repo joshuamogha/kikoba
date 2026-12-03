@@ -40,11 +40,11 @@ class SendPhoneVerificationCode
         if ($recent->isNotEmpty() && $recent->first()->created_at->gt(now()->subSeconds(self::COOLDOWN))) {
             $wait = self::COOLDOWN - (int) $recent->first()->created_at->diffInSeconds(now());
 
-            throw ValidationException::withMessages(['code' => "Please wait {$wait} seconds before asking for another code."]);
+            throw ValidationException::withMessages(['code' => __('messages.verification.wait', ['seconds' => $wait])]);
         }
 
         if ($recent->count() >= self::PER_HOUR) {
-            throw ValidationException::withMessages(['code' => 'Too many codes were sent. Please try again in an hour.']);
+            throw ValidationException::withMessages(['code' => __('messages.verification.too_many_codes')]);
         }
 
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
@@ -52,10 +52,10 @@ class SendPhoneVerificationCode
 
         $sms = $this->sendSms->queue(
             $user->phone_number,
-            "{$name} code: {$code}. It is valid for ".PhoneVerificationCode::LIFETIME.' minutes. Do not share it with anyone.',
+            __('messages.verification.sms', ['name' => $name, 'code' => $code, 'minutes' => PhoneVerificationCode::LIFETIME]),
             'phone_verification',
             $user,
-            "{$name} code: ****** (verification)",
+            __('messages.verification.sms_log', ['name' => $name]),
         );
 
         if ($sms->status === SmsMessage::FAILED) {
@@ -77,7 +77,7 @@ class SendPhoneVerificationCode
     public static function explain(SmsMessage $sms): string
     {
         return $sms->failure_code === 'INVALID'
-            ? 'That phone number cannot receive SMS. Check it and try again.'
-            : 'We could not send the code right now. Please try again in a few minutes.';
+            ? __('messages.verification.invalid_number')
+            : __('messages.verification.send_failed');
     }
 }

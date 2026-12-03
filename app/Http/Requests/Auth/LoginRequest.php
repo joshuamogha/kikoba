@@ -61,7 +61,7 @@ class LoginRequest extends FormRequest
             Auth::logout();
 
             throw ValidationException::withMessages([
-                'login' => 'Your account is inactive. Please contact support.',
+                'login' => __('messages.inactive'),
             ]);
         }
 

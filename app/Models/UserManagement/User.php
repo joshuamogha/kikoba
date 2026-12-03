@@ -28,13 +28,15 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
+use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['name', 'email', 'phone_number', 'password'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasApiTokens, HasFactory, Notifiable;
 
     /**
      * Get the attributes that should be cast.
@@ -67,6 +69,18 @@ class User extends Authenticatable implements MustVerifyEmail
         }
 
         return preg_replace('/[^0-9+]/', '', $phone) ?? '';
+    }
+
+    /**
+     * The account a person signs in with: an email address or a phone number written in any way.
+     */
+    public static function findByLogin(string $login): ?self
+    {
+        $login = trim($login);
+
+        return filter_var($login, FILTER_VALIDATE_EMAIL) !== false
+            ? self::query()->where('email', Str::lower($login))->first()
+            : self::query()->where('phone_number', self::normalizePhone($login))->first();
     }
 
     /**

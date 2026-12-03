@@ -15,7 +15,7 @@ class EnsurePhoneIsVerified
     {
         if ($request->user() !== null && ! $request->user()->hasVerifiedPhone()) {
             return $request->expectsJson()
-                ? response()->json(['message' => 'Verify your phone number first.'], 403)
+                ? response()->json(['message' => __('messages.verification.phone_required'), 'code' => 'phone_not_verified'], 403)
                 : redirect()->route('phone.verification.notice');
         }
 

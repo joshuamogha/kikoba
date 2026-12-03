@@ -29,11 +29,11 @@ class ConfirmPhoneVerificationCode
                 ->first();
 
             if ($latest === null || $latest->expires_at->isPast()) {
-                return 'This code has expired. Ask for a new one.';
+                return __('messages.verification.expired');
             }
 
             if ($latest->attempts >= PhoneVerificationCode::MAX_ATTEMPTS) {
-                return 'Too many wrong tries. Ask for a new code.';
+                return __('messages.verification.too_many_tries');
             }
 
             if (! Hash::check($code, $latest->code_hash)) {
@@ -41,8 +41,8 @@ class ConfirmPhoneVerificationCode
                 $left = PhoneVerificationCode::MAX_ATTEMPTS - $latest->attempts;
 
                 return $left > 0
-                    ? "That code is not right. You have {$left} ".($left === 1 ? 'try' : 'tries').' left.'
-                    : 'That code is not right. Ask for a new code.';
+                    ? trans_choice('messages.verification.wrong_left', $left, ['left' => $left])
+                    : __('messages.verification.wrong_ask_new');
             }
 
             $latest->update(['used_at' => now()]);

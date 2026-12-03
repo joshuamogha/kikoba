@@ -59,7 +59,7 @@ class RegisterRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'phone_number.regex' => 'Enter a valid Tanzanian mobile number, for example 0712345678 or +255712345678.',
+            'phone_number.regex' => __('messages.phone_format'),
         ];
     }
 }
