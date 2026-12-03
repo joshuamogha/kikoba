@@ -59,5 +59,7 @@ return [
         'amount' => 'Kiasi',
         'disbursement_date' => 'Tarehe ya kutolewa',
         'q' => 'Neno la kutafuta',
+        'token' => 'Tokeni',
+        'platform' => 'Aina ya simu',
     ],
 ];

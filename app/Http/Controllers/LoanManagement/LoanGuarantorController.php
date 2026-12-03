@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\LoanManagement;
 
+use App\Actions\NotificationManagement\SendMemberAlerts;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PaymentManagement\Concerns\ResolvesPaymentGroup;
 use App\Http\Requests\LoanManagement\RespondLoanGuarantorRequest;
@@ -65,6 +66,7 @@ class LoanGuarantorController extends Controller
     public function store(StoreLoanGuarantorRequest $request): JsonResponse
     {
         $guarantor = LoanGuarantor::query()->create([...$request->validated(), 'status' => 'pending']);
+        app(SendMemberAlerts::class)->guarantorRequested($guarantor);
 
         return $this->saved($guarantor, 'Guarantor added.', 201);
     }

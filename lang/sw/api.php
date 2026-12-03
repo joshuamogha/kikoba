@@ -18,6 +18,8 @@ return [
     'guarantee_accepted' => 'Umekubali kudhamini.',
     'guarantee_declined' => 'Umekataa kudhamini.',
     'guarantee_closed' => 'Dhamana hii haiwezi kujibiwa tena.',
+    'device_registered' => 'Simu imesajiliwa kupokea arifa.',
+    'device_removed' => 'Simu haitapokea arifa tena.',
     'unauthenticated' => 'Tafadhali ingia kwenye akaunti yako.',
     'forbidden' => 'Huruhusiwi kufanya kitendo hiki.',
     'not_found' => 'Hatukukipata ulichokitafuta.',

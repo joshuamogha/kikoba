@@ -5,6 +5,7 @@ namespace App\Models\UserManagement;
 use App\Models\LoanManagement\LoanApplication;
 use App\Models\LoanManagement\LoanProduct;
 use App\Models\LoanManagement\LoanRepayment;
+use App\Models\NotificationManagement\DeviceToken;
 use App\Models\PaymentManagement\Contribution;
 use App\Models\PaymentManagement\FinancialCycle;
 use App\Models\PaymentManagement\FinePayment;
@@ -231,6 +232,14 @@ class User extends Authenticatable implements MustVerifyEmail
     public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
     {
         $this->notify(new QueuedResetPassword($token));
+    }
+
+    /**
+     * @return HasMany<DeviceToken, $this>
+     */
+    public function deviceTokens(): HasMany
+    {
+        return $this->hasMany(DeviceToken::class);
     }
 
     /**

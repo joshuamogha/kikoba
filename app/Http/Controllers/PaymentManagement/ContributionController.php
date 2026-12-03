@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\PaymentManagement;
 
+use App\Actions\NotificationManagement\SendMemberAlerts;
 use App\Actions\PaymentManagement\BuildContributionExport;
 use App\Actions\PaymentManagement\RecordPaymentTransaction;
 use App\Actions\PaymentManagement\ResolveFinancialCycle;
@@ -374,6 +375,8 @@ class ContributionController extends Controller
             $record->handle($contribution, $approver);
             $recordShares->recordFromContribution($contribution, $approver);
         });
+
+        app(SendMemberAlerts::class)->contributionApproved($contribution);
     }
 
     private function saved(Contribution $contribution, string $message, int $status = 200): JsonResponse

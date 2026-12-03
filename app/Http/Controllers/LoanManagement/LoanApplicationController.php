@@ -5,6 +5,7 @@ namespace App\Http\Controllers\LoanManagement;
 use App\Actions\LoanManagement\PreviewLoanTerm;
 use App\Actions\LoanManagement\RecordExistingLoan;
 use App\Actions\LoanManagement\SubmitLoanApplication;
+use App\Actions\NotificationManagement\SendMemberAlerts;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PaymentManagement\Concerns\ResolvesPaymentGroup;
 use App\Http\Requests\LoanManagement\ApproveLoanApplicationRequest;
@@ -157,6 +158,8 @@ class LoanApplicationController extends Controller
             'approved_at' => now(),
         ]);
 
+        app(SendMemberAlerts::class)->loanDecided($loanApplication);
+
         return $this->saved($loanApplication, 'Application approved.');
     }
 
@@ -172,6 +175,8 @@ class LoanApplicationController extends Controller
             'reviewed_by' => $request->user()->id,
             'reviewed_at' => now(),
         ]);
+
+        app(SendMemberAlerts::class)->loanDecided($loanApplication);
 
         return $this->saved($loanApplication, 'Application rejected.');
     }

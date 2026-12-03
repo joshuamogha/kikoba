@@ -3,6 +3,7 @@
 namespace App\Actions\ShareManagement;
 
 use App\Actions\LoanManagement\AllocateLoanRepayment;
+use App\Actions\NotificationManagement\SendMemberAlerts;
 use App\Models\LoanManagement\Loan;
 use App\Models\LoanManagement\LoanRepayment;
 use App\Models\PaymentManagement\FinePayment;
@@ -75,6 +76,8 @@ class PostShareOut
         if ($error !== null) {
             throw ValidationException::withMessages(['status' => $error]);
         }
+
+        app(SendMemberAlerts::class)->shareOutPosted($shareOut->refresh());
     }
 
     /**

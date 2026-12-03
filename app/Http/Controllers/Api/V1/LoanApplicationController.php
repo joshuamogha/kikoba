@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\LoanManagement\SubmitLoanApplication;
+use App\Actions\NotificationManagement\SendMemberAlerts;
 use App\Http\Controllers\Api\V1\Concerns\ActsAsMember;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\AddGuarantorRequest;
@@ -62,12 +63,12 @@ class LoanApplicationController extends Controller
     /**
      * Name a member who will guarantee the loan. They answer from their own phone.
      */
-    public function addGuarantor(AddGuarantorRequest $request, Group $group, int $loanApplication): JsonResponse
+    public function addGuarantor(AddGuarantorRequest $request, Group $group, int $loanApplication, SendMemberAlerts $alerts): JsonResponse
     {
         $application = $this->own($request, $loanApplication);
 
         $this->ensureOpen($application);
-        $application->loanGuarantors()->create([...$request->validated(), 'status' => 'pending']);
+        $alerts->guarantorRequested($application->loanGuarantors()->create([...$request->validated(), 'status' => 'pending']));
 
         return $this->answer($application, __('api.guarantor_added'), 201);
     }

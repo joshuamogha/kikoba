@@ -6,6 +6,8 @@ use App\Models\SettingManagement\SiteSetting;
 use App\Models\UserManagement\Group;
 use App\Models\UserManagement\User;
 use App\Policies\UserManagement\GroupPolicy;
+use App\Support\Push\LogPushGateway;
+use App\Support\Push\PushGateway;
 use App\Support\Sms\KapuSmsGateway;
 use App\Support\Sms\LogSmsGateway;
 use App\Support\Sms\SmsGateway;
@@ -25,6 +27,9 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(SmsGateway::class, fn (): SmsGateway => filled(config('services.kapu_sms.api_key'))
             ? new KapuSmsGateway(config('services.kapu_sms'))
             : new LogSmsGateway);
+
+        // Until a Firebase project is connected, pushes are only written to the log.
+        $this->app->bind(PushGateway::class, fn (): PushGateway => new LogPushGateway);
     }
 
     /**
