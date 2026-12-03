@@ -24,5 +24,6 @@ return [
     'forbidden' => 'You are not allowed to do this.',
     'not_found' => 'We could not find what you were looking for.',
     'too_many_requests' => 'Too many requests. Please try again later.',
+    'request_in_progress' => 'This request is already being processed. Please wait a moment.',
     'server_error' => 'Something went wrong on our side. Please try again.',
 ];

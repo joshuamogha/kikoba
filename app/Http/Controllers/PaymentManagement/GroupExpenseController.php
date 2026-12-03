@@ -2,8 +2,7 @@
 
 namespace App\Http\Controllers\PaymentManagement;
 
-use App\Actions\PaymentManagement\RecordPaymentTransaction;
-use App\Actions\PaymentManagement\ResolveFinancialCycle;
+use App\Actions\PaymentManagement\ManageGroupMoney;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PaymentManagement\Concerns\ResolvesPaymentGroup;
 use App\Http\Requests\PaymentManagement\StoreGroupExpenseRequest;
@@ -11,10 +10,9 @@ use App\Http\Resources\PaymentManagement\GroupExpenseResource;
 use App\Models\PaymentManagement\GroupExpense;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
+use InvalidArgumentException;
 
 class GroupExpenseController extends Controller
 {
@@ -56,52 +54,33 @@ class GroupExpenseController extends Controller
         ])->response();
     }
 
-    public function store(StoreGroupExpenseRequest $request, ResolveFinancialCycle $resolveCycle): JsonResponse
+    public function store(StoreGroupExpenseRequest $request, ManageGroupMoney $money): JsonResponse
     {
-        $group = $request->group();
-        $date = Carbon::parse($request->validated('expense_date'));
-
-        $expense = DB::transaction(function () use ($request, $group, $date, $resolveCycle): GroupExpense {
-            $expense = $group->groupExpenses()->create([
-                ...$request->validated(),
-                'financial_cycle_id' => $resolveCycle->handle($group, $date, $request->user()->id)->id,
-                'expense_number' => 'PENDING-'.uniqid(),
-                'status' => 'draft',
-                'requested_by' => $request->user()->id,
-            ]);
-            $expense->update(['expense_number' => sprintf('EXP-%d-%06d', $date->year, $expense->id)]);
-
-            return $expense;
-        });
-
-        return $this->saved($expense, 'Expense recorded successfully.', 201);
+        return $this->saved($money->recordExpense($request->group(), $request->user(), $request->validated()), 'Expense recorded successfully.', 201);
     }
 
-    public function approve(Request $request, GroupExpense $groupExpense): JsonResponse
+    public function approve(Request $request, GroupExpense $groupExpense, ManageGroupMoney $money): JsonResponse
     {
         Gate::authorize('managePayments', $groupExpense->group);
 
-        if ($groupExpense->status !== 'draft') {
-            return $this->failure('Only a draft expense can be approved.');
+        try {
+            $money->approveExpense($groupExpense, $request->user());
+        } catch (InvalidArgumentException $exception) {
+            return $this->failure($exception->getMessage());
         }
-
-        $groupExpense->update(['status' => 'approved', 'approved_by' => $request->user()->id, 'approved_at' => now()]);
 
         return $this->saved($groupExpense, 'Expense approved.');
     }
 
-    public function pay(Request $request, GroupExpense $groupExpense, RecordPaymentTransaction $record): JsonResponse
+    public function pay(Request $request, GroupExpense $groupExpense, ManageGroupMoney $money): JsonResponse
     {
         Gate::authorize('managePayments', $groupExpense->group);
 
-        if ($groupExpense->status !== 'approved') {
-            return $this->failure('Only an approved expense can be paid.');
+        try {
+            $money->payExpense($groupExpense, $request->user());
+        } catch (InvalidArgumentException $exception) {
+            return $this->failure($exception->getMessage());
         }
-
-        DB::transaction(function () use ($request, $groupExpense, $record): void {
-            $groupExpense->update(['status' => 'paid', 'paid_at' => now()]);
-            $record->handle($groupExpense, $request->user());
-        });
 
         return $this->saved($groupExpense, 'Expense marked as paid.');
     }

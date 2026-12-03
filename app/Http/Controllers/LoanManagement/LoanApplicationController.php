@@ -2,10 +2,11 @@
 
 namespace App\Http\Controllers\LoanManagement;
 
+use App\Actions\LoanManagement\ApproveLoanApplication;
 use App\Actions\LoanManagement\PreviewLoanTerm;
 use App\Actions\LoanManagement\RecordExistingLoan;
+use App\Actions\LoanManagement\RejectLoanApplication;
 use App\Actions\LoanManagement\SubmitLoanApplication;
-use App\Actions\NotificationManagement\SendMemberAlerts;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PaymentManagement\Concerns\ResolvesPaymentGroup;
 use App\Http\Requests\LoanManagement\ApproveLoanApplicationRequest;
@@ -21,6 +22,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
+use InvalidArgumentException;
 
 class LoanApplicationController extends Controller
 {
@@ -123,60 +125,24 @@ class LoanApplicationController extends Controller
         ], 201);
     }
 
-    public function approve(ApproveLoanApplicationRequest $request, LoanApplication $loanApplication): JsonResponse
+    public function approve(ApproveLoanApplicationRequest $request, LoanApplication $loanApplication, ApproveLoanApplication $approve): JsonResponse
     {
-        if ($loanApplication->status !== 'submitted') {
-            return $this->failure('Only a submitted application can be approved.');
+        try {
+            $approve->handle($loanApplication, $request->user(), (float) $request->validated('approved_amount'));
+        } catch (InvalidArgumentException $exception) {
+            return $this->failure($exception->getMessage());
         }
-
-        $required = $loanApplication->loanProduct->guarantors_required;
-
-        if ($loanApplication->loanGuarantors()->where('status', 'accepted')->count() < $required) {
-            return $this->failure("This product needs {$required} accepted guarantor(s) before approval.");
-        }
-
-        $maximum = $loanApplication->loanProduct->maximum_amount;
-
-        if ($maximum !== null && (float) $request->validated('approved_amount') > (float) $maximum) {
-            return $this->failure('The approved amount is above the product maximum.');
-        }
-
-        $product = $loanApplication->loanProduct;
-        $term = $product->hasRanges() ? $product->termFor((float) $request->validated('approved_amount')) : $loanApplication->duration_months;
-
-        if ($term === null) {
-            return $this->failure('No loan range covers the approved amount.');
-        }
-
-        $loanApplication->update([
-            'status' => 'approved',
-            'duration_months' => $term,
-            'approved_amount' => $request->validated('approved_amount'),
-            'reviewed_by' => $request->user()->id,
-            'reviewed_at' => now(),
-            'approved_by' => $request->user()->id,
-            'approved_at' => now(),
-        ]);
-
-        app(SendMemberAlerts::class)->loanDecided($loanApplication);
 
         return $this->saved($loanApplication, 'Application approved.');
     }
 
-    public function reject(RejectLoanApplicationRequest $request, LoanApplication $loanApplication): JsonResponse
+    public function reject(RejectLoanApplicationRequest $request, LoanApplication $loanApplication, RejectLoanApplication $reject): JsonResponse
     {
-        if ($loanApplication->status !== 'submitted') {
-            return $this->failure('Only a submitted application can be rejected.');
+        try {
+            $reject->handle($loanApplication, $request->user(), $request->validated('rejection_reason'));
+        } catch (InvalidArgumentException $exception) {
+            return $this->failure($exception->getMessage());
         }
-
-        $loanApplication->update([
-            'status' => 'rejected',
-            'rejection_reason' => $request->validated('rejection_reason'),
-            'reviewed_by' => $request->user()->id,
-            'reviewed_at' => now(),
-        ]);
-
-        app(SendMemberAlerts::class)->loanDecided($loanApplication);
 
         return $this->saved($loanApplication, 'Application rejected.');
     }

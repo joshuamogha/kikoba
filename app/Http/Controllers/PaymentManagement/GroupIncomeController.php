@@ -2,8 +2,7 @@
 
 namespace App\Http\Controllers\PaymentManagement;
 
-use App\Actions\PaymentManagement\RecordPaymentTransaction;
-use App\Actions\PaymentManagement\ResolveFinancialCycle;
+use App\Actions\PaymentManagement\ManageGroupMoney;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PaymentManagement\Concerns\ResolvesPaymentGroup;
 use App\Http\Requests\PaymentManagement\StoreGroupIncomeRequest;
@@ -11,10 +10,9 @@ use App\Http\Resources\PaymentManagement\GroupIncomeResource;
 use App\Models\PaymentManagement\GroupIncome;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
+use InvalidArgumentException;
 
 class GroupIncomeController extends Controller
 {
@@ -56,39 +54,20 @@ class GroupIncomeController extends Controller
         ])->response();
     }
 
-    public function store(StoreGroupIncomeRequest $request, ResolveFinancialCycle $resolveCycle): JsonResponse
+    public function store(StoreGroupIncomeRequest $request, ManageGroupMoney $money): JsonResponse
     {
-        $group = $request->group();
-        $date = Carbon::parse($request->validated('income_date'));
-
-        $income = DB::transaction(function () use ($request, $group, $date, $resolveCycle): GroupIncome {
-            $income = $group->groupIncomes()->create([
-                ...$request->validated(),
-                'financial_cycle_id' => $resolveCycle->handle($group, $date, $request->user()->id)->id,
-                'income_number' => 'PENDING-'.uniqid(),
-                'status' => 'pending',
-                'received_by' => $request->user()->id,
-            ]);
-            $income->update(['income_number' => sprintf('INC-%d-%06d', $date->year, $income->id)]);
-
-            return $income;
-        });
-
-        return $this->saved($income, 'Income recorded successfully.', 201);
+        return $this->saved($money->recordIncome($request->group(), $request->user(), $request->validated()), 'Income recorded successfully.', 201);
     }
 
-    public function approve(Request $request, GroupIncome $groupIncome, RecordPaymentTransaction $record): JsonResponse
+    public function approve(Request $request, GroupIncome $groupIncome, ManageGroupMoney $money): JsonResponse
     {
         Gate::authorize('managePayments', $groupIncome->group);
 
-        if ($groupIncome->status !== 'pending') {
-            return $this->failure('Only a pending income can be approved.');
+        try {
+            $money->approveIncome($groupIncome, $request->user());
+        } catch (InvalidArgumentException $exception) {
+            return $this->failure($exception->getMessage());
         }
-
-        DB::transaction(function () use ($request, $groupIncome, $record): void {
-            $groupIncome->update(['status' => 'approved', 'approved_by' => $request->user()->id, 'approved_at' => now()]);
-            $record->handle($groupIncome, $request->user());
-        });
 
         return $this->saved($groupIncome, 'Income approved.');
     }

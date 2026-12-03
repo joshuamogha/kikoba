@@ -2,16 +2,19 @@
 
 namespace App\Http\Controllers\PaymentManagement;
 
+use App\Actions\PaymentManagement\ManageFinancialCycle;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PaymentManagement\Concerns\ResolvesPaymentGroup;
 use App\Http\Requests\PaymentManagement\StoreFinancialCycleRequest;
 use App\Http\Requests\PaymentManagement\UpdateFinancialCycleRequest;
 use App\Http\Resources\PaymentManagement\FinancialCycleResource;
 use App\Models\PaymentManagement\FinancialCycle;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
+use InvalidArgumentException;
 
 class FinancialCycleController extends Controller
 {
@@ -45,87 +48,59 @@ class FinancialCycleController extends Controller
         ])->response();
     }
 
-    public function store(StoreFinancialCycleRequest $request): JsonResponse
+    public function store(StoreFinancialCycleRequest $request, ManageFinancialCycle $cycles): JsonResponse
     {
-        $group = $request->group();
-
-        $cycle = $group->financialCycles()->create([
-            ...$request->validated(),
-            'cycle_number' => $group->financialCycles()->max('cycle_number') + 1,
-            'status' => 'draft',
-        ]);
-
-        return $this->saved($cycle, 'Cycle created successfully.', 201);
+        return $this->saved($cycles->create($request->group(), $request->validated()), 'Cycle created successfully.', 201);
     }
 
-    public function update(UpdateFinancialCycleRequest $request, FinancialCycle $financialCycle): JsonResponse
+    public function update(UpdateFinancialCycleRequest $request, FinancialCycle $financialCycle, ManageFinancialCycle $cycles): JsonResponse
     {
         abort_unless($financialCycle->group_id === $request->group()->id, 404);
 
-        if ($financialCycle->status === 'closed') {
-            return $this->failure('A closed cycle cannot be edited.');
-        }
-
-        $financialCycle->update($request->validated());
-
-        return $this->saved($financialCycle, 'Cycle updated successfully.');
+        return $this->change(fn () => $cycles->update($financialCycle, $request->validated()), $financialCycle, 'Cycle updated successfully.');
     }
 
-    public function open(Request $request, FinancialCycle $financialCycle): JsonResponse
+    public function open(Request $request, FinancialCycle $financialCycle, ManageFinancialCycle $cycles): JsonResponse
     {
         Gate::authorize('managePayments', $financialCycle->group);
 
-        if (! in_array($financialCycle->status, ['draft', 'closed'], true)) {
-            return $this->failure('Only a draft or closed cycle can be opened.');
-        }
-
         $reopened = $financialCycle->status === 'closed';
 
-        $financialCycle->update([
-            'status' => 'open',
-            'opened_by' => $request->user()->id,
-            ...($reopened ? ['closed_by' => null, 'closed_at' => null] : []),
-        ]);
-
-        return $this->saved($financialCycle, $reopened ? 'Cycle reopened.' : 'Cycle opened.');
+        return $this->change(fn () => $cycles->open($financialCycle, $request->user()), $financialCycle, $reopened ? 'Cycle reopened.' : 'Cycle opened.');
     }
 
     /**
      * Delete a cycle that nothing refers to. A cycle with records is closed instead.
      */
-    public function destroy(Request $request, FinancialCycle $financialCycle): JsonResponse
+    public function destroy(Request $request, FinancialCycle $financialCycle, ManageFinancialCycle $cycles): JsonResponse
     {
         Gate::authorize('managePayments', $financialCycle->group);
 
-        $records = $financialCycle->contributions()->count()
-            + $financialCycle->loanApplications()->count()
-            + $financialCycle->loans()->count()
-            + $financialCycle->memberFines()->count()
-            + $financialCycle->groupIncomes()->count()
-            + $financialCycle->groupExpenses()->count()
-            + $financialCycle->memberShareTransactions()->count()
-            + $financialCycle->shareOuts()->count();
-
-        if ($records > 0) {
-            return $this->failure("This cycle has {$records} record(s) (contributions, shares, loans, ...), so it cannot be deleted. Close it instead.");
+        try {
+            $cycles->delete($financialCycle);
+        } catch (InvalidArgumentException $exception) {
+            return $this->failure($exception->getMessage());
         }
-
-        $financialCycle->delete();
 
         return response()->json(['success' => true, 'message' => 'Cycle deleted.']);
     }
 
-    public function close(Request $request, FinancialCycle $financialCycle): JsonResponse
+    public function close(Request $request, FinancialCycle $financialCycle, ManageFinancialCycle $cycles): JsonResponse
     {
         Gate::authorize('managePayments', $financialCycle->group);
 
-        if ($financialCycle->status !== 'open') {
-            return $this->failure('Only an open cycle can be closed.');
+        return $this->change(fn () => $cycles->close($financialCycle, $request->user()), $financialCycle, 'Cycle closed.');
+    }
+
+    private function change(Closure $change, FinancialCycle $cycle, string $message): JsonResponse
+    {
+        try {
+            $change();
+        } catch (InvalidArgumentException $exception) {
+            return $this->failure($exception->getMessage());
         }
 
-        $financialCycle->update(['status' => 'closed', 'closed_by' => $request->user()->id, 'closed_at' => now()]);
-
-        return $this->saved($financialCycle, 'Cycle closed.');
+        return $this->saved($cycle, $message);
     }
 
     private function saved(FinancialCycle $cycle, string $message, int $status = 200): JsonResponse

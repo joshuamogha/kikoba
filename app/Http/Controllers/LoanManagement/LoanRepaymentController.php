@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\LoanManagement;
 
-use App\Actions\LoanManagement\AllocateLoanRepayment;
+use App\Actions\LoanManagement\ApproveLoanRepayment;
 use App\Actions\LoanManagement\BuildLoanRepaymentExport;
-use App\Actions\LoanManagement\RebuildLoanPayments;
-use App\Actions\PaymentManagement\RecordPaymentTransaction;
+use App\Actions\LoanManagement\ChangeLoanRepayment;
+use App\Actions\LoanManagement\RecordLoanRepayments;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PaymentManagement\Concerns\ResolvesPaymentGroup;
 use App\Http\Requests\LoanManagement\StoreLoanRepaymentRequest;
@@ -17,10 +17,9 @@ use App\Support\TableExport;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
+use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -29,8 +28,6 @@ class LoanRepaymentController extends Controller
     use ResolvesPaymentGroup;
 
     private const RELATIONS = ['loan', 'groupMember', 'paymentMethod'];
-
-    private const OFFSET_MESSAGE = 'This repayment was deducted from a share out, so it cannot be changed or deleted.';
 
     /**
      * Show the page, or the group's repayments as JSON: everyone's for leaders and the Treasurer, otherwise the viewer's own.
@@ -109,30 +106,10 @@ class LoanRepaymentController extends Controller
     /**
      * Record one or several repayments (a date and an amount each) for the same loan. They are pending until approved.
      */
-    public function store(StoreLoanRepaymentRequest $request): JsonResponse
+    public function store(StoreLoanRepaymentRequest $request, RecordLoanRepayments $recordRepayments): JsonResponse
     {
         $loan = $request->group()->loans()->findOrFail($request->validated('loan_id'));
-
-        $repayments = DB::transaction(function () use ($request, $loan): array {
-            return array_map(function (array $entry) use ($request, $loan): LoanRepayment {
-                $date = Carbon::parse($entry['payment_date']);
-
-                $repayment = LoanRepayment::query()->create([
-                    'loan_id' => $loan->id,
-                    'group_member_id' => $loan->group_member_id,
-                    'payment_method_id' => $request->validated('payment_method_id'),
-                    'payment_date' => $date->toDateString(),
-                    'amount' => $entry['amount'],
-                    'external_reference' => $entry['external_reference'],
-                    'repayment_number' => 'PENDING-'.uniqid(),
-                    'status' => 'pending',
-                    'received_by' => $request->user()->id,
-                ]);
-                $repayment->update(['repayment_number' => sprintf('LR-%d-%06d', $date->year, $repayment->id)]);
-
-                return $repayment;
-            }, $request->entries());
-        });
+        $repayments = $recordRepayments->handle($loan, $request->user(), $request->validated('payment_method_id'), $request->entries());
 
         foreach ($repayments as $repayment) {
             $repayment->load(self::RELATIONS);
@@ -147,76 +124,44 @@ class LoanRepaymentController extends Controller
     }
 
     /**
-     * Correct a repayment (date, amount, method, reference). An approved repayment is re-applied to the loan, so the installments,
-     * balance and status follow, and its logged payment transaction is updated.
+     * Correct a repayment (date, amount, method, reference). An approved repayment is re-applied to the loan.
      */
-    public function update(UpdateLoanRepaymentRequest $request, LoanRepayment $loanRepayment, RebuildLoanPayments $rebuild): JsonResponse
+    public function update(UpdateLoanRepaymentRequest $request, LoanRepayment $loanRepayment, ChangeLoanRepayment $change): JsonResponse
     {
-        if ($loanRepayment->isShareOutOffset()) {
-            return $this->failure(self::OFFSET_MESSAGE);
+        try {
+            $change->update($loanRepayment, $request->safe()->only(['payment_method_id', 'payment_date', 'amount', 'external_reference']));
+        } catch (InvalidArgumentException $exception) {
+            return $this->failure($exception->getMessage());
         }
-
-        DB::transaction(function () use ($request, $loanRepayment, $rebuild): void {
-            $loanRepayment->update($request->safe()->only(['payment_method_id', 'payment_date', 'amount', 'external_reference']));
-
-            if ($loanRepayment->status === 'approved') {
-                $loanRepayment->paymentTransactions()->update([
-                    'payment_method_id' => $loanRepayment->payment_method_id,
-                    'amount' => $loanRepayment->amount,
-                    'provider_transaction_id' => $loanRepayment->external_reference,
-                ]);
-
-                $rebuild->handle($loanRepayment->loan);
-            }
-        });
 
         return $this->saved($loanRepayment->refresh(), 'Repayment updated successfully.');
     }
 
     /**
-     * Delete a repayment. An approved one also leaves the loan's schedule: its payment transaction is removed and the installments,
-     * balance and status are worked out again from the repayments that remain.
+     * Delete a repayment. An approved one also leaves the loan's schedule.
      */
-    public function destroy(LoanRepayment $loanRepayment, RebuildLoanPayments $rebuild): JsonResponse
+    public function destroy(LoanRepayment $loanRepayment, ChangeLoanRepayment $change): JsonResponse
     {
         Gate::authorize('manageLoans', $loanRepayment->loan->group);
 
-        if ($loanRepayment->isShareOutOffset()) {
-            return $this->failure(self::OFFSET_MESSAGE);
+        try {
+            $change->delete($loanRepayment);
+        } catch (InvalidArgumentException $exception) {
+            return $this->failure($exception->getMessage());
         }
-
-        DB::transaction(function () use ($loanRepayment, $rebuild): void {
-            $loan = $loanRepayment->loan;
-            $wasApproved = $loanRepayment->status === 'approved';
-
-            $loanRepayment->paymentTransactions()->delete();
-            $loanRepayment->delete();
-
-            if ($wasApproved) {
-                $rebuild->handle($loan);
-            }
-        });
 
         return response()->json(['success' => true, 'message' => 'Repayment deleted.']);
     }
 
-    public function approve(Request $request, LoanRepayment $loanRepayment, AllocateLoanRepayment $allocate, RecordPaymentTransaction $record): JsonResponse
+    public function approve(Request $request, LoanRepayment $loanRepayment, ApproveLoanRepayment $approve): JsonResponse
     {
         Gate::authorize('manageLoans', $loanRepayment->loan->group);
 
-        if ($loanRepayment->status !== 'pending') {
-            return $this->failure('Only a pending repayment can be approved.');
+        try {
+            $approve->handle($loanRepayment, $request->user());
+        } catch (InvalidArgumentException $exception) {
+            return $this->failure($exception->getMessage());
         }
-
-        if ((float) $loanRepayment->amount > (float) $loanRepayment->loan->outstanding_balance) {
-            return $this->failure('The repayment is more than the loan\'s outstanding balance.');
-        }
-
-        DB::transaction(function () use ($request, $loanRepayment, $allocate, $record): void {
-            $loanRepayment->update(['status' => 'approved', 'approved_by' => $request->user()->id, 'approved_at' => now()]);
-            $allocate->handle($loanRepayment);
-            $record->handle($loanRepayment, $request->user());
-        });
 
         return $this->saved($loanRepayment, 'Repayment approved.');
     }

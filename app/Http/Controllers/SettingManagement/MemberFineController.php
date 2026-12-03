@@ -2,15 +2,13 @@
 
 namespace App\Http\Controllers\SettingManagement;
 
-use App\Actions\PaymentManagement\RecordPaymentTransaction;
-use App\Actions\PaymentManagement\ResolveFinancialCycle;
+use App\Actions\SettingManagement\ManageMemberFine;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PaymentManagement\Concerns\ResolvesPaymentGroup;
 use App\Http\Requests\SettingManagement\StoreFinePaymentRequest;
 use App\Http\Requests\SettingManagement\StoreMemberFineRequest;
 use App\Http\Requests\SettingManagement\WaiveMemberFineRequest;
 use App\Http\Resources\SettingManagement\MemberFineResource;
-use App\Models\PaymentManagement\FinePayment;
 use App\Models\SettingManagement\MemberFine;
 use App\Models\UserManagement\Group;
 use App\Support\BillingPeriod;
@@ -19,10 +17,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MemberFineController extends Controller
@@ -76,64 +73,29 @@ class MemberFineController extends Controller
         ])->response();
     }
 
-    public function store(StoreMemberFineRequest $request, ResolveFinancialCycle $resolveCycle): JsonResponse
+    public function store(StoreMemberFineRequest $request, ManageMemberFine $fines): JsonResponse
     {
-        $group = $request->group();
-        $date = Carbon::parse($request->validated('fine_date'));
-
-        $fine = DB::transaction(function () use ($request, $group, $date, $resolveCycle): MemberFine {
-            $fine = $group->memberFines()->create([
-                ...$request->validated(),
-                'financial_cycle_id' => $resolveCycle->handle($group, $date, $request->user()->id)->id,
-                'fine_number' => 'PENDING-'.uniqid(),
-                'amount_paid' => 0,
-                'balance' => $request->validated('amount'),
-                'status' => 'pending',
-                'issued_by' => $request->user()->id,
-            ]);
-            $fine->update(['fine_number' => sprintf('FN-%d-%06d', $date->year, $fine->id)]);
-
-            return $fine;
-        });
-
-        return $this->saved($fine, 'Fine issued successfully.', 201);
+        return $this->saved($fines->issue($request->group(), $request->user(), $request->validated()), 'Fine issued successfully.', 201);
     }
 
-    public function waive(WaiveMemberFineRequest $request, MemberFine $memberFine): JsonResponse
+    public function waive(WaiveMemberFineRequest $request, MemberFine $memberFine, ManageMemberFine $fines): JsonResponse
     {
-        if (! in_array($memberFine->status, ['pending', 'partial'], true)) {
-            return $this->failure('Only an unpaid fine can be waived.');
+        try {
+            $fines->waive($memberFine, $request->user(), $request->validated('waiver_reason'));
+        } catch (InvalidArgumentException $exception) {
+            return $this->failure($exception->getMessage());
         }
-
-        $memberFine->update([
-            'status' => 'waived',
-            'balance' => 0,
-            'waiver_reason' => $request->validated('waiver_reason'),
-            'approved_by' => $request->user()->id,
-        ]);
 
         return $this->saved($memberFine, 'Fine waived.');
     }
 
-    public function pay(StoreFinePaymentRequest $request, MemberFine $memberFine, RecordPaymentTransaction $record): JsonResponse
+    public function pay(StoreFinePaymentRequest $request, MemberFine $memberFine, ManageMemberFine $fines): JsonResponse
     {
-        if (! in_array($memberFine->status, ['pending', 'partial'], true)) {
-            return $this->failure('This fine has nothing left to pay.');
+        try {
+            $fines->pay($memberFine, $request->user(), $request->validated());
+        } catch (InvalidArgumentException $exception) {
+            return $this->failure($exception->getMessage());
         }
-
-        DB::transaction(function () use ($request, $memberFine, $record): void {
-            $payment = FinePayment::query()->create([
-                ...$request->validated(),
-                'member_fine_id' => $memberFine->id,
-                'payment_number' => 'PENDING-'.uniqid(),
-                'status' => 'approved',
-                'received_by' => $request->user()->id,
-            ]);
-            $payment->update(['payment_number' => sprintf('FP-%d-%06d', now()->year, $payment->id)]);
-
-            $memberFine->applyPayment($payment->amount);
-            $record->handle($payment, $request->user());
-        });
 
         return $this->saved($memberFine, 'Payment recorded.');
     }
