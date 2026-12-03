@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\ReportManagement\BuildMemberStatement;
 use App\Models\PaymentManagement\FinancialCycle;
 use App\Models\ShareManagement\MemberShareOut;
 use App\Models\ShareManagement\ShareOut;
@@ -158,4 +159,33 @@ test('the cycles of a group are listed with the current one marked', function ()
 
     expect(collect($rows)->firstWhere('id', $this->cycle->id)['is_current'])->toBeTrue()
         ->and(collect($rows)->where('is_current', true))->toHaveCount(1);
+});
+
+test('the statement can be downloaded as a PDF made on the server', function () {
+    payFor($this, $this->member, '2026-04', 20000, '2026-04-10');
+
+    Sanctum::actingAs($this->plain);
+
+    $response = $this->get(($this->url)('me.statement-pdf'))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+
+    expect($response->getContent())->toStartWith('%PDF')
+        ->and($response->headers->get('Content-Disposition'))->toContain('taarifa-')->toContain('.pdf');
+});
+
+test('the statement PDF is written in Swahili with Swahili month names and only the person\'s own figures', function () {
+    payFor($this, $this->member, '2026-03', 20000, '2026-03-10');
+    payFor($this, $this->otherMember, '2026-03', 99000, '2026-03-10');
+    $statement = app(BuildMemberStatement::class)->handle($this->member, $this->cycle);
+    app()->setLocale('sw');
+
+    $html = view('pdf.member-statement', ['group' => $this->group, 'cycle' => $this->cycle, 'statement' => $statement])->render();
+
+    expect($html)->toContain('Taarifa ya mwanachama')->toContain('MICHANGO')->toContain('Mac 2026')->toContain('Jumla')->toContain('20,000.00')
+        ->not->toContain('99,000.00')->not->toContain('Contributions');
+});
+
+test('the statement PDF is refused for a group the person is not in', function () {
+    Sanctum::actingAs(User::factory()->create());
+
+    $this->get(($this->url)('me.statement-pdf'))->assertNotFound();
 });

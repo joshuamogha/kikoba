@@ -36,6 +36,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::get('me/fines', [MemberRecordsController::class, 'fines'])->name('me.fines');
                 Route::get('me/share-outs', [MemberRecordsController::class, 'shareOuts'])->name('me.share-outs');
                 Route::get('me/statement', [MemberRecordsController::class, 'statement'])->name('me.statement');
+                Route::get('me/statement.pdf', [MemberRecordsController::class, 'statementPdf'])->name('me.statement-pdf');
             });
         });
     });

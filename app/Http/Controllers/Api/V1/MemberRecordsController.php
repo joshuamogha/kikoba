@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\ReportManagement\BuildMemberStatement;
+use App\Actions\ReportManagement\RenderMemberStatementPdf;
 use App\Http\Controllers\Api\V1\Concerns\ActsAsMember;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\V1\ContributionResource;
@@ -14,6 +15,7 @@ use App\Models\UserManagement\Group;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
 
 /**
  * The person's own records in a group, read only. Every query starts from their own membership.
@@ -86,5 +88,23 @@ class MemberRecordsController extends Controller
             'cycle' => ['id' => $cycle->id, 'name' => $cycle->name, 'start_date' => $cycle->start_date->toDateString(), 'end_date' => $cycle->end_date->toDateString()],
             ...$build->handle($this->member($request), $cycle),
         ]]);
+    }
+
+    /**
+     * The same statement as a PDF file, in Swahili, made on the server.
+     */
+    public function statementPdf(Request $request, Group $group, BuildMemberStatement $build, RenderMemberStatementPdf $render): Response
+    {
+        $cycle = $this->cycle($request, $group);
+
+        abort_if($cycle === null, 404);
+
+        $member = $this->member($request);
+        $name = 'taarifa-'.str($member->name)->slug().'-'.str($cycle->name)->slug().'.pdf';
+
+        return response($render->handle($group, $cycle, $build->handle($member, $cycle)), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "attachment; filename=\"{$name}\"",
+        ]);
     }
 }
