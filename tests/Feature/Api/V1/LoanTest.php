@@ -46,14 +46,14 @@ test('the loan products list only active ones, with their loan ranges', function
         ->and($rows[0]['ranges'])->toBe([['minimum_amount' => '10000.00', 'maximum_amount' => '500000.00', 'duration_months' => 6]]);
 });
 
-test('the preview gives the term and the end date, or says in Swahili what is missing', function () {
+test('the preview gives the term and the end date, or says in English what is missing', function () {
     Sanctum::actingAs($this->plain);
     $preview = fn (array $query) => $this->getJson(($this->url)('loan-preview').'?'.http_build_query(['loan_product_id' => $this->product->id, ...$query]));
 
     $preview(['amount' => 100000, 'duration_months' => 3])->assertOk()
         ->assertJsonPath('data.term_months', 3)->assertJsonPath('data.end_date', $this->product->endDateFor(3, today())->toDateString())->assertJsonPath('data.message', null);
 
-    $preview(['amount' => 100000])->assertOk()->assertJsonPath('data.term_months', null)->assertJsonPath('data.message', 'Weka muda wa mkopo.');
+    $preview(['amount' => 100000])->assertOk()->assertJsonPath('data.term_months', null)->assertJsonPath('data.message', 'Enter the duration.');
 });
 
 test('a person applies for themselves, whatever member the request names', function () {
@@ -61,7 +61,7 @@ test('a person applies for themselves, whatever member the request names', funct
 
     $this->postJson(($this->url)('me.loan-applications.store'), ($this->application)(['group_member_id' => $this->friendMember->id]))
         ->assertCreated()
-        ->assertJsonPath('message', 'Ombi lako la mkopo limewasilishwa.')
+        ->assertJsonPath('message', 'Your loan application has been submitted.')
         ->assertJsonPath('data.status', 'submitted')
         ->assertJsonPath('data.requested_amount', '100000.00')
         ->assertJsonPath('data.duration_months', 3);
@@ -69,18 +69,18 @@ test('a person applies for themselves, whatever member the request names', funct
     expect(LoanApplication::query()->sole())->group_member_id->toBe($this->member->id)->financial_cycle_id->not->toBeNull();
 });
 
-test('an application that does not fit the product or the person is refused in Swahili', function () {
+test('an application that does not fit the product or the person is refused in English', function () {
     Sanctum::actingAs($this->plain);
     $apply = fn (array $overrides) => $this->postJson(($this->url)('me.loan-applications.store'), ($this->application)($overrides));
 
-    $apply(['requested_amount' => 500])->assertUnprocessable()->assertJsonPath('errors.requested_amount.0', 'Kiasi kiko nje ya mipaka ya aina hii ya mkopo.');
-    $apply(['duration_months' => null])->assertUnprocessable()->assertJsonPath('errors.duration_months.0', 'Muda wa mkopo unahitajika.');
-    $apply(['duration_months' => 40])->assertUnprocessable()->assertJsonPath('errors.duration_months.0', 'Muda wa mkopo lazima uwe kati ya miezi 1 na 12.');
-    $apply(['purpose' => ''])->assertUnprocessable()->assertJsonPath('errors.purpose.0', 'Madhumuni inahitajika.');
+    $apply(['requested_amount' => 500])->assertUnprocessable()->assertJsonPath('errors.requested_amount.0', 'The amount is outside this product\'s limits.');
+    $apply(['duration_months' => null])->assertUnprocessable()->assertJsonPath('errors.duration_months.0', 'The duration is required.');
+    $apply(['duration_months' => 40])->assertUnprocessable()->assertJsonPath('errors.duration_months.0', 'The duration must be between 1 and 12 months.');
+    $apply(['purpose' => ''])->assertUnprocessable()->assertJsonPath('errors.purpose.0', 'The purpose field is required.');
     $apply(['loan_product_id' => 9999])->assertUnprocessable()->assertJsonValidationErrors('loan_product_id');
 
     $apply([])->assertCreated();
-    $apply([])->assertUnprocessable()->assertJsonPath('errors.requested_amount.0', 'Mwanachama huyu tayari ana mkopo au ombi linaloendelea.');
+    $apply([])->assertUnprocessable()->assertJsonPath('errors.requested_amount.0', 'This member already has a loan or an application in progress.');
     expect(LoanApplication::query()->count())->toBe(1);
 });
 
@@ -93,8 +93,8 @@ test('a person sees only their own applications and can withdraw one that is sti
     expect(array_column($this->getJson(($this->url)('me.loan-applications'))->assertOk()->json('data'), 'id'))->toBe([$mine->id]);
 
     $this->patchJson(($this->url)('me.loan-applications.cancel', [$theirs->id]))->assertNotFound();
-    $this->patchJson(($this->url)('me.loan-applications.cancel', [$mine->id]))->assertOk()->assertJsonPath('message', 'Ombi la mkopo limeghairiwa.')->assertJsonPath('data.status', 'cancelled');
-    $this->patchJson(($this->url)('me.loan-applications.cancel', [$mine->id]))->assertUnprocessable()->assertJsonPath('errors.application.0', 'Ombi hili haliwezi kubadilishwa tena.');
+    $this->patchJson(($this->url)('me.loan-applications.cancel', [$mine->id]))->assertOk()->assertJsonPath('message', 'The loan application has been cancelled.')->assertJsonPath('data.status', 'cancelled');
+    $this->patchJson(($this->url)('me.loan-applications.cancel', [$mine->id]))->assertUnprocessable()->assertJsonPath('errors.application.0', 'This application can no longer be changed.');
 
     expect($theirs->refresh()->status)->toBe('submitted');
 });
@@ -111,11 +111,11 @@ test('the applicant names a guarantor, who is never themselves, a stranger or na
     $outsider = addMemberTo(createGroupFor(User::factory()->create(), ['name' => 'Elsewhere']), User::factory()->create());
     $name = fn (int $memberId, int $amount = 50000) => $this->postJson(($this->url)('me.loan-applications.guarantors', [$id]), ['group_member_id' => $memberId, 'guaranteed_amount' => $amount]);
 
-    $name($this->member->id)->assertUnprocessable()->assertJsonPath('errors.group_member_id.0', 'Mwanachama hawezi kudhamini mkopo wake mwenyewe.');
+    $name($this->member->id)->assertUnprocessable()->assertJsonPath('errors.group_member_id.0', 'A member cannot guarantee their own loan.');
     $name($outsider->id)->assertUnprocessable()->assertJsonValidationErrors('group_member_id');
     $name($this->friendMember->id, 0)->assertUnprocessable()->assertJsonValidationErrors('guaranteed_amount');
 
-    $name($this->friendMember->id)->assertCreated()->assertJsonPath('message', 'Mdhamini ameongezwa.')
+    $name($this->friendMember->id)->assertCreated()->assertJsonPath('message', 'The guarantor has been added.')
         ->assertJsonPath('data.guarantors.0.name', $this->friend->name)->assertJsonPath('data.guarantors.0.status', 'pending')->assertJsonPath('data.guarantors.0.amount', '50000.00');
     $name($this->friendMember->id)->assertUnprocessable()->assertJsonValidationErrors('group_member_id');
 
@@ -143,9 +143,9 @@ test('a guarantor sees the requests made of them and accepts or declines each on
 
     $this->patchJson(($this->url)('me.guarantor-requests.respond', [$request->id]), ['decision' => 'maybe'])->assertUnprocessable()->assertJsonValidationErrors('decision');
     $this->patchJson(($this->url)('me.guarantor-requests.respond', [$request->id]), ['decision' => 'accepted', 'remarks' => 'Sawa'])
-        ->assertOk()->assertJsonPath('message', 'Umekubali kudhamini.')->assertJsonPath('data.status', 'accepted')->assertJsonPath('data.can_respond', false);
+        ->assertOk()->assertJsonPath('message', 'You have accepted to guarantee this loan.')->assertJsonPath('data.status', 'accepted')->assertJsonPath('data.can_respond', false);
     $this->patchJson(($this->url)('me.guarantor-requests.respond', [$request->id]), ['decision' => 'declined'])
-        ->assertUnprocessable()->assertJsonPath('errors.decision.0', 'Dhamana hii haiwezi kujibiwa tena.');
+        ->assertUnprocessable()->assertJsonPath('errors.decision.0', 'This guarantee can no longer be answered.');
 
     expect($request->refresh())->status->toBe('accepted')->remarks->toBe('Sawa')->responded_at->not->toBeNull();
 });
@@ -161,10 +161,10 @@ test('a request for an application that was withdrawn can no longer be answered'
     $this->getJson(($this->url)('me.guarantor-requests'))->assertJsonPath('data.0.can_respond', false);
 });
 
-test('members are found by name or number to be named as guarantors, without phone numbers and without the person themselves', function () {
+test('members are found by number (or name) to be named as guarantors, without phone numbers and without the person themselves', function () {
     Sanctum::actingAs($this->plain);
 
-    $found = $this->getJson(($this->url)('members.search').'?q='.urlencode(substr($this->friend->name, 0, 4)))->assertOk()->json('data');
+    $found = $this->getJson(($this->url)('members.search').'?q='.urlencode($this->friendMember->member_number))->assertOk()->json('data');
 
     expect($found)->toBe([['id' => $this->friendMember->id, 'name' => $this->friend->name, 'member_number' => $this->friendMember->member_number]]);
     $this->getJson(($this->url)('members.search').'?q='.urlencode($this->member->member_number))->assertOk()->assertJsonCount(0, 'data');

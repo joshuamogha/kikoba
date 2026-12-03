@@ -91,7 +91,7 @@ class MemberRecordsController extends Controller
     }
 
     /**
-     * The same statement as a PDF file, in Swahili, made on the server.
+     * The same statement as a PDF file, made on the server.
      */
     public function statementPdf(Request $request, Group $group, BuildMemberStatement $build, RenderMemberStatementPdf $render): Response
     {
@@ -100,7 +100,7 @@ class MemberRecordsController extends Controller
         abort_if($cycle === null, 404);
 
         $member = $this->member($request);
-        $name = 'taarifa-'.str($member->name)->slug().'-'.str($cycle->name)->slug().'.pdf';
+        $name = 'statement-'.str($member->name)->slug().'-'.str($cycle->name)->slug().'.pdf';
 
         return response($render->handle($group, $cycle, $build->handle($member, $cycle)), 200, [
             'Content-Type' => 'application/pdf',

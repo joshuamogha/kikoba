@@ -44,7 +44,7 @@ test('a group the person is not in is answered as not found, whatever the endpoi
     Sanctum::actingAs($outsider);
 
     foreach (['cycles', 'me.summary', 'me.contributions', 'me.shares', 'me.fines', 'me.share-outs', 'me.statement'] as $name) {
-        $this->getJson(($this->url)($name))->assertNotFound()->assertJsonPath('message', 'Hatukukipata ulichokitafuta.');
+        $this->getJson(($this->url)($name))->assertNotFound()->assertJsonPath('message', 'We could not find what you were looking for.');
     }
 });
 
@@ -169,19 +169,19 @@ test('the statement can be downloaded as a PDF made on the server', function () 
     $response = $this->get(($this->url)('me.statement-pdf'))->assertOk()->assertHeader('Content-Type', 'application/pdf');
 
     expect($response->getContent())->toStartWith('%PDF')
-        ->and($response->headers->get('Content-Disposition'))->toContain('taarifa-')->toContain('.pdf');
+        ->and($response->headers->get('Content-Disposition'))->toContain('statement-')->toContain('.pdf');
 });
 
-test('the statement PDF is written in Swahili with Swahili month names and only the person\'s own figures', function () {
+test('the statement PDF is written in English with English month names and only the person\'s own figures', function () {
     payFor($this, $this->member, '2026-03', 20000, '2026-03-10');
     payFor($this, $this->otherMember, '2026-03', 99000, '2026-03-10');
     $statement = app(BuildMemberStatement::class)->handle($this->member, $this->cycle);
-    app()->setLocale('sw');
+    app()->setLocale('en');
 
     $html = view('pdf.member-statement', ['group' => $this->group, 'cycle' => $this->cycle, 'statement' => $statement])->render();
 
-    expect($html)->toContain('Taarifa ya mwanachama')->toContain('MICHANGO')->toContain('Mac 2026')->toContain('Jumla')->toContain('20,000.00')
-        ->not->toContain('99,000.00')->not->toContain('Contributions');
+    expect($html)->toContain('Member statement')->toContain('CONTRIBUTIONS')->toContain('Mar 2026')->toContain('Total')->toContain('20,000.00')
+        ->not->toContain('99,000.00');
 });
 
 test('the statement PDF is refused for a group the person is not in', function () {

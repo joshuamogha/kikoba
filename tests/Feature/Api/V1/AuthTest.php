@@ -19,7 +19,7 @@ function registration(array $overrides = []): array
     ];
 }
 
-test('registering creates the account, texts a code in Swahili and gives a token', function () {
+test('registering creates the account, texts a code in English and gives a token', function () {
     Queue::fake();
 
     $response = $this->postJson(route('api.v1.auth.register'), registration())->assertCreated();
@@ -28,19 +28,19 @@ test('registering creates the account, texts a code in Swahili and gives a token
     expect($response->json('data.token'))->toBeString()
         ->and(User::query()->sole()->tokens()->count())->toBe(1)
         ->and(PhoneVerificationCode::query()->count())->toBe(1)
-        ->and(SmsMessage::query()->sole()->message)->toContain('Msimbo wa')->toContain('******');
-    Queue::assertPushed(DeliverSms::class, fn (DeliverSms $job) => str_contains($job->message, 'Usimpe mtu yeyote'));
+        ->and(SmsMessage::query()->sole()->message)->toContain('code')->toContain('******');
+    Queue::assertPushed(DeliverSms::class, fn (DeliverSms $job) => str_contains($job->message, 'Do not share it with anyone'));
 });
 
-test('registration problems are answered in Swahili', function () {
+test('registration problems are answered in English', function () {
     $this->postJson(route('api.v1.auth.register'), registration(['phone_number' => '12345', 'name' => '']))
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['phone_number', 'name'])
-        ->assertJsonPath('errors.phone_number.0', 'Weka namba sahihi ya simu ya Tanzania, mfano 0712345678 au +255712345678.')
-        ->assertJsonPath('errors.name.0', 'Jina inahitajika.');
+        ->assertJsonPath('errors.phone_number.0', 'Enter a valid Tanzanian mobile number, for example 0712345678 or +255712345678.')
+        ->assertJsonPath('errors.name.0', 'The name field is required.');
 
     User::factory()->create(['phone_number' => '255712345678']);
-    $this->postJson(route('api.v1.auth.register'), registration())->assertJsonPath('errors.phone_number.0', 'Namba ya simu tayari imetumika.');
+    $this->postJson(route('api.v1.auth.register'), registration())->assertJsonPath('errors.phone_number.0', 'The phone number has already been taken.');
 });
 
 test('a person signs in with a phone number written any way, or with an email', function () {
@@ -54,21 +54,21 @@ test('a person signs in with a phone number written any way, or with an email', 
     expect($user->tokens()->count())->toBe(3)->and($user->refresh()->last_login_at)->not->toBeNull();
 });
 
-test('a wrong password or an inactive account is refused in Swahili, and five wrong tries lock the login', function () {
+test('a wrong password or an inactive account is refused in English, and five wrong tries lock the login', function () {
     $user = User::factory()->create(['phone_number' => '255712345678', 'password' => 'Siri-Kali-2026']);
     $attempt = fn (string $password) => $this->postJson(route('api.v1.auth.login'), ['login' => '0712345678', 'password' => $password, 'device_name' => 'Pixel 8']);
 
-    $attempt('wrong')->assertUnprocessable()->assertJsonPath('errors.login.0', 'Taarifa hizi hazilingani na kumbukumbu zetu.');
+    $attempt('wrong')->assertUnprocessable()->assertJsonPath('errors.login.0', 'These credentials do not match our records.');
 
     $user->forceFill(['is_active' => false])->save();
-    $attempt('Siri-Kali-2026')->assertUnprocessable()->assertJsonPath('errors.login.0', 'Akaunti yako haifanyi kazi. Tafadhali wasiliana na msaada.');
+    $attempt('Siri-Kali-2026')->assertUnprocessable()->assertJsonPath('errors.login.0', 'Your account is inactive. Please contact support.');
     expect($user->tokens()->count())->toBe(0);
 
     $user->forceFill(['is_active' => true])->save();
     foreach (range(1, 4) as $ignored) {
         $attempt('wrong');
     }
-    $attempt('Siri-Kali-2026')->assertUnprocessable()->assertJsonPath('errors.login.0', fn (string $message) => str_starts_with($message, 'Majaribio mengi'));
+    $attempt('Siri-Kali-2026')->assertUnprocessable()->assertJsonPath('errors.login.0', fn (string $message) => str_starts_with($message, 'Too many login attempts'));
 });
 
 test('until the phone is verified the token can only verify it', function () {
@@ -78,14 +78,14 @@ test('until the phone is verified the token can only verify it', function () {
 
     $this->getJson(route('api.v1.me.show'), $headers)->assertOk()->assertJsonPath('data.phone_verified', false);
     $this->patchJson(route('api.v1.me.update'), ['name' => 'Asha'], $headers)
-        ->assertForbidden()->assertJsonPath('code', 'phone_not_verified')->assertJsonPath('message', 'Thibitisha namba yako ya simu kwanza.');
+        ->assertForbidden()->assertJsonPath('code', 'phone_not_verified')->assertJsonPath('message', 'Verify your phone number first.');
 
     PhoneVerificationCode::query()->update(['code_hash' => Hash::make('123456')]);
 
     $this->postJson(route('api.v1.auth.phone.verify'), ['code' => '111111'], $headers)
-        ->assertUnprocessable()->assertJsonPath('errors.code.0', 'Msimbo si sahihi. Umebaki na jaribio 1.');
+        ->assertUnprocessable()->assertJsonPath('errors.code.0', 'That code is not right. You have 1 try left.');
     $this->postJson(route('api.v1.auth.phone.verify'), ['code' => '123456'], $headers)
-        ->assertOk()->assertJsonPath('message', 'Namba yako ya simu imethibitishwa.')->assertJsonPath('data.phone_verified', true);
+        ->assertOk()->assertJsonPath('message', 'Your phone number is verified.')->assertJsonPath('data.phone_verified', true);
 
     $this->patchJson(route('api.v1.me.update'), ['name' => 'Asha J'], $headers)->assertOk();
     expect(User::query()->sole()->name)->toBe('Asha J');
@@ -96,9 +96,9 @@ test('a new code can be asked for, with the same waiting time as the website', f
     $user = User::factory()->unverifiedPhone()->create();
     $this->actingAs($user, 'sanctum');
 
-    $this->postJson(route('api.v1.auth.phone.resend'))->assertOk()->assertJsonPath('message', "Tunatuma msimbo mpya kwenda {$user->phone_number}.");
+    $this->postJson(route('api.v1.auth.phone.resend'))->assertOk()->assertJsonPath('message', "We are sending a new code to {$user->phone_number}.");
     $this->postJson(route('api.v1.auth.phone.resend'))->assertUnprocessable()
-        ->assertJsonPath('errors.code.0', fn (string $message) => str_starts_with($message, 'Tafadhali subiri sekunde'));
+        ->assertJsonPath('errors.code.0', fn (string $message) => str_starts_with($message, 'Please wait'));
 
     expect(SmsMessage::query()->where('purpose', 'phone_verification')->count())->toBe(1);
 });
@@ -108,7 +108,7 @@ test('signing out removes only that phone\'s token', function () {
     $first = $user->createToken('one')->plainTextToken;
     $user->createToken('two');
 
-    $this->postJson(route('api.v1.auth.logout'), [], ['Authorization' => "Bearer {$first}"])->assertOk()->assertJsonPath('message', 'Umetoka kwenye akaunti.');
+    $this->postJson(route('api.v1.auth.logout'), [], ['Authorization' => "Bearer {$first}"])->assertOk()->assertJsonPath('message', 'You have been signed out.');
 
     expect($user->tokens()->pluck('name')->all())->toBe(['two']);
 });
@@ -120,10 +120,10 @@ test('changing the password signs out the other phones', function () {
     $headers = ['Authorization' => "Bearer {$current}"];
 
     $this->postJson(route('api.v1.me.password'), ['current_password' => 'wrong', 'password' => 'Siri-Mpya-2027', 'password_confirmation' => 'Siri-Mpya-2027'], $headers)
-        ->assertUnprocessable()->assertJsonPath('errors.current_password.0', 'Nenosiri la sasa si sahihi.');
+        ->assertUnprocessable()->assertJsonPath('errors.current_password.0', 'The current password is not correct.');
 
     $this->postJson(route('api.v1.me.password'), ['current_password' => 'Siri-Kali-2026', 'password' => 'Siri-Mpya-2027', 'password_confirmation' => 'Siri-Mpya-2027'], $headers)
-        ->assertOk()->assertJsonPath('message', 'Nenosiri limebadilishwa.');
+        ->assertOk()->assertJsonPath('message', 'Your password has been changed.');
 
     expect($user->tokens()->pluck('name')->all())->toBe(['this phone'])
         ->and(Hash::check('Siri-Mpya-2027', $user->refresh()->password))->toBeTrue();
@@ -136,11 +136,11 @@ test('a reset link goes only to a verified email and the answer never says wheth
 
     foreach (['0712345678', '0713000000', '0799999999'] as $login) {
         $this->postJson(route('api.v1.auth.password.forgot'), ['login' => $login])
-            ->assertOk()->assertJsonPath('message', 'Ikiwa akaunti inalingana na ina barua pepe iliyothibitishwa, kiungo cha kubadilisha nenosiri kimetumwa.');
+            ->assertOk()->assertJsonPath('message', 'If an account matches and has a verified email address, a password reset link has been sent to it.');
     }
 });
 
-test('a request without a token is answered in Swahili', function () {
-    $this->getJson(route('api.v1.me.show'))->assertUnauthorized()->assertJsonPath('message', 'Tafadhali ingia kwenye akaunti yako.')->assertJsonPath('code', 'unauthenticated');
-    $this->getJson('/api/v1/unknown')->assertNotFound()->assertJsonPath('message', 'Hatukukipata ulichokitafuta.');
+test('a request without a token is answered in English', function () {
+    $this->getJson(route('api.v1.me.show'))->assertUnauthorized()->assertJsonPath('message', 'Please sign in to your account.')->assertJsonPath('code', 'unauthenticated');
+    $this->getJson('/api/v1/unknown')->assertNotFound()->assertJsonPath('message', 'We could not find what you were looking for.');
 });

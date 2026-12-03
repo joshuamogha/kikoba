@@ -51,7 +51,7 @@ function recordingPush(): object
 
 function alertFor(User $user, string $type = 'contribution_approved'): void
 {
-    $user->notify((new MemberAlert($type, ['amount' => 'TZS 1,000', 'group' => 'Umoja'], ['group_id' => 1]))->locale('sw'));
+    $user->notify((new MemberAlert($type, ['amount' => 'TZS 1,000', 'group' => 'Umoja'], ['group_id' => 1]))->locale('en'));
 }
 
 test('the inbox lists the person\'s own notifications, newest first, with the number not read yet', function () {
@@ -64,8 +64,8 @@ test('the inbox lists the person\'s own notifications, newest first, with the nu
 
     $response = $this->getJson(route('api.v1.notifications.index'))->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('unread_count', 2);
 
-    expect($response->json('data.0'))->toMatchArray(['type' => 'contribution_approved', 'title' => 'Mchango umethibitishwa', 'read' => false])
-        ->and($response->json('data.0.body'))->toBe('Mchango wako wa TZS 1,000 katika Umoja umethibitishwa.')
+    expect($response->json('data.0'))->toMatchArray(['type' => 'contribution_approved', 'title' => 'Contribution approved', 'read' => false])
+        ->and($response->json('data.0.body'))->toBe('Your contribution of TZS 1,000 in Umoja has been approved.')
         ->and($response->json('data.0.target'))->toBe(['group_id' => 1]);
 });
 
@@ -91,7 +91,7 @@ test('a phone is registered for push, handed over when another person registers 
     Sanctum::actingAs($this->plain);
 
     $this->postJson(route('api.v1.me.devices.store'), ['token' => 'abc', 'platform' => 'android', 'device_name' => 'Pixel 8'])
-        ->assertCreated()->assertJsonPath('message', 'Simu imesajiliwa kupokea arifa.');
+        ->assertCreated()->assertJsonPath('message', 'This phone is registered to receive notifications.');
     $this->postJson(route('api.v1.me.devices.store'), ['token' => 'abc', 'platform' => 'android'])->assertCreated();
     $this->postJson(route('api.v1.me.devices.store'), ['token' => 'abc', 'platform' => 'windows'])->assertUnprocessable()->assertJsonValidationErrors('platform');
 
@@ -111,7 +111,7 @@ test('a phone is registered for push, handed over when another person registers 
     expect(DeviceToken::query()->count())->toBe(0);
 });
 
-test('approving a contribution tells that member in Swahili, and sends a push to their phones', function () {
+test('approving a contribution tells that member in English, and sends a push to their phones', function () {
     $push = recordingPush();
     DeviceToken::factory()->create(['user_id' => $this->plain->id, 'token' => 'plain-phone']);
     DeviceToken::factory()->create(['user_id' => $this->friend->id, 'token' => 'friend-phone']);
@@ -120,14 +120,14 @@ test('approving a contribution tells that member in Swahili, and sends a push to
 
     $entry = $this->plain->notifications()->sole();
 
-    expect($entry->data)->toMatchArray(['type' => 'contribution_approved', 'title' => 'Mchango umethibitishwa'])
+    expect($entry->data)->toMatchArray(['type' => 'contribution_approved', 'title' => 'Contribution approved'])
         ->and($entry->data['body'])->toContain('20,000')->toContain('Umoja')
         ->and($entry->data['data'])->toHaveKey('contribution_id')->and($entry->data['data']['group_id'])->toBe($this->group->id)
         ->and($this->friend->notifications()->count())->toBe(0)
         ->and($this->chair->notifications()->count())->toBe(0)
         ->and($push->sent)->toHaveCount(1)
         ->and($push->sent[0]['tokens'])->toBe(['plain-phone'])
-        ->and($push->sent[0]['title'])->toBe('Mchango umethibitishwa');
+        ->and($push->sent[0]['title'])->toBe('Contribution approved');
 });
 
 test('a member with no account, or a person without a phone registered, gets no push', function () {
@@ -167,14 +167,14 @@ test('a loan decision tells the borrower, and a guarantor request tells the guar
     $rejected = $apply();
     $this->actingAs($this->chair)->patchJson(route('loan-applications.reject', $rejected), ['rejection_reason' => 'Hakuna fedha'])->assertOk();
 
-    expect($this->plain->notifications()->sole()->data['title'])->toBe('Ombi la mkopo limekataliwa');
+    expect($this->plain->notifications()->sole()->data['title'])->toBe('Loan application rejected');
 
     $this->plain->notifications()->delete();
     $approved = $apply();
     $this->actingAs($this->chair)->patchJson(route('loan-applications.approve', $approved), ['approved_amount' => 90000])->assertOk();
 
     $entry = $this->plain->notifications()->sole();
-    expect($entry->data)->toMatchArray(['type' => 'loan_approved', 'title' => 'Ombi la mkopo limekubaliwa'])
+    expect($entry->data)->toMatchArray(['type' => 'loan_approved', 'title' => 'Loan application approved'])
         ->and($entry->data['body'])->toContain('90,000')->toContain('Umoja')
         ->and($entry->data['data']['loan_application_id'])->toBe($approved);
 
@@ -184,8 +184,8 @@ test('a loan decision tells the borrower, and a guarantor request tells the guar
     $this->postJson(route('api.v1.groups.me.loan-applications.guarantors', [$this->group->id, $open]), ['group_member_id' => $this->member->id, 'guaranteed_amount' => 25000])->assertCreated();
 
     $request = $this->plain->notifications()->sole();
-    expect($request->data)->toMatchArray(['type' => 'guarantor_requested', 'title' => 'Ombi la kudhamini'])
-        ->and($request->data['body'])->toBe("{$this->friend->name} anakuomba umdhamini mkopo wa TZS 25,000 katika Umoja.");
+    expect($request->data)->toMatchArray(['type' => 'guarantor_requested', 'title' => 'Guarantee request'])
+        ->and($request->data['body'])->toBe("{$this->friend->name} is asking you to guarantee a loan of TZS 25,000 in Umoja.");
 });
 
 test('every member with an account is told what they receive when a share-out is posted', function () {
@@ -195,7 +195,7 @@ test('every member with an account is told what they receive when a share-out is
 
     app(SendMemberAlerts::class)->shareOutPosted($shareOut);
 
-    expect($this->plain->notifications()->sole()->data)->toMatchArray(['type' => 'share_out_posted', 'title' => 'Mgawo umetangazwa'])
+    expect($this->plain->notifications()->sole()->data)->toMatchArray(['type' => 'share_out_posted', 'title' => 'Share-out announced'])
         ->and($this->plain->notifications()->sole()->data['body'])->toContain('TZS 150,000')->toContain($this->cycle->name)
         ->and($this->friend->notifications()->sole()->data['body'])->toContain('TZS 40,000');
 });
@@ -212,7 +212,7 @@ test('installments are reminded three days before and on the day, and never once
     $this->artisan('loans:notify-due')->assertSuccessful();
 
     $reminder = $this->plain->notifications()->sole();
-    expect($reminder->data)->toMatchArray(['type' => 'installment_due', 'title' => 'Kumbusho la malipo ya mkopo'])
+    expect($reminder->data)->toMatchArray(['type' => 'installment_due', 'title' => 'Loan payment reminder'])
         ->and($reminder->data['body'])->toContain('TZS 38,333')->toContain($due->toDateString());
 
     $this->travelTo($due);

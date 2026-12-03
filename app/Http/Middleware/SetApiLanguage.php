@@ -9,11 +9,12 @@ use Symfony\Component\HttpFoundation\Response;
 class SetApiLanguage
 {
     /**
-     * The mobile app is in Swahili only, so every API answer, validation message and SMS sent because of an API request is in Swahili.
+     * The mobile API speaks English only, so every answer, validation message and SMS sent because of an API request is in English, whatever the
+     * website is set to.
      */
     public function handle(Request $request, Closure $next): Response
     {
-        app()->setLocale('sw');
+        app()->setLocale('en');
 
         return $next($request);
     }

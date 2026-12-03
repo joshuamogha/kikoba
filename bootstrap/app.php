@@ -28,7 +28,7 @@ return Application::configure(basePath: dirname(__DIR__))
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
 
-        // The mobile app is in Swahili only, so the framework's English answers are replaced for the API.
+        // The framework's own answers are replaced for the API with the API's wording.
         $exceptions->render(fn (AuthenticationException $exception, Request $request) => $request->is('api/*')
             ? response()->json(['message' => __('api.unauthenticated'), 'code' => 'unauthenticated'], 401)
             : null);

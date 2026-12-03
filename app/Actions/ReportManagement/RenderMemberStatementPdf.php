@@ -9,7 +9,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 class RenderMemberStatementPdf
 {
     /**
-     * The member statement of a cycle as a PDF file in Swahili (the app's language), A4 landscape because a cycle has a column per
+     * The member statement of a cycle as a PDF file, A4 landscape because a cycle has a column per
      * month.
      *
      * @param  array<string, mixed>  $statement  what BuildMemberStatement returned

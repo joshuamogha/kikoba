@@ -8,7 +8,7 @@
   $member = $statement['member'];
 @endphp
 <!DOCTYPE html>
-<html lang="sw">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <title>{{ __('statement.title') }} - {{ $group->name }}</title>

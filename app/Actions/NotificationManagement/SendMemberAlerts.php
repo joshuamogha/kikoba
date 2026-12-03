@@ -13,7 +13,7 @@ use App\Notifications\MemberAlert;
 use Throwable;
 
 /**
- * The events a member is told about in the mobile app. Every alert is in Swahili, whatever language the request that caused it was in,
+ * The events a member is told about in the mobile app. Every alert is in English, whatever language the request that caused it was in,
  * and goes to the member's account (nothing is sent for a member who has none). Each is kept in the inbox and sent as a push to the
  * phones registered for it.
  */
@@ -90,7 +90,7 @@ class SendMemberAlerts
         try {
             $member->loadMissing('user');
 
-            $member->user?->notify((new MemberAlert($type, $params, ['group_id' => $group->id, ...$reference]))->locale('sw'));
+            $member->user?->notify((new MemberAlert($type, $params, ['group_id' => $group->id, ...$reference]))->locale('en'));
         } catch (Throwable $exception) {
             // Telling the member is never a reason to undo what was just recorded.
             report($exception);
