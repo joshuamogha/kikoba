@@ -148,7 +148,62 @@ export default {
         };
     },
 
+    computed: {
+        formPreviewKey() {
+            return this.formModal ? [this.form.loan_product_id, this.form.requested_amount, this.form.duration_months].join("|") : "";
+        },
+
+        recordPreviewKey() {
+            return this.recordModal
+                ? [this.record.loan_product_id, this.record.approved_amount || this.record.requested_amount, this.record.duration_months, this.record.disbursement_date].join("|")
+                : "";
+        },
+    },
+
+    watch: {
+        formPreviewKey() {
+            this.refreshPreview("form", this.form, this.form.requested_amount);
+        },
+
+        recordPreviewKey() {
+            this.refreshPreview("record", this.record, this.record.approved_amount || this.record.requested_amount);
+        },
+    },
+
+    created() {
+        this.refreshPreview = debounce((key, source, amount) => this.loadPreview(key, source, amount), 400);
+    },
+
     methods: {
+        /**
+         * The line under the amount that says when the loan would end.
+         */
+        endText(preview) {
+            if (!preview) {
+                return "";
+            }
+
+            if (preview.end_date) {
+                return `${preview.term_months} ${preview.term_months === 1 ? "month" : "months"}, ends ${preview.end_date}.`;
+            }
+
+            return preview.message ?? "";
+        },
+
+        loadPreview(key, source, amount) {
+            if (!source.loan_product_id || !Number(amount)) {
+                this.preview[key] = null;
+                return;
+            }
+
+            axios
+                .get(`${this.endpoint}/preview`, {
+                    params: { group_id: this.groupId, loan_product_id: source.loan_product_id, amount, duration_months: source.duration_months || undefined, disbursement_date: source.disbursement_date || undefined },
+                })
+                .then((response) => (this.preview[key] = response.data.data))
+                .catch(() => (this.preview[key] = null));
+        },
+
         /**
          * The term decided by the product's amount ranges: undefined when the product has no ranges (the applicant chooses), null when no range covers the amount.
          */
