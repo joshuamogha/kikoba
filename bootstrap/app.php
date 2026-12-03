@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureIsGroupMember;
 use App\Http\Middleware\EnsurePhoneIsVerified;
 use App\Http\Middleware\SetApiLanguage;
 use Illuminate\Auth\AuthenticationException;
@@ -19,7 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo(fn () => route('login'));
         $middleware->redirectUsersTo(fn () => route('dashboard'));
-        $middleware->alias(['phone.verified' => EnsurePhoneIsVerified::class]);
+        $middleware->alias(['phone.verified' => EnsurePhoneIsVerified::class, 'group.member' => EnsureIsGroupMember::class]);
         $middleware->api(prepend: [SetApiLanguage::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

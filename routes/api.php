@@ -1,7 +1,10 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\GroupController;
 use App\Http\Controllers\Api\V1\MeController;
+use App\Http\Controllers\Api\V1\MemberRecordsController;
+use App\Http\Controllers\Api\V1\SummaryController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->name('api.v1.')->group(function () {
@@ -21,6 +24,19 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::middleware('phone.verified')->group(function () {
             Route::patch('me', [MeController::class, 'update'])->name('me.update');
             Route::post('me/password', [MeController::class, 'updatePassword'])->name('me.password');
+
+            Route::get('groups', [GroupController::class, 'index'])->name('groups.index');
+
+            // Everything about the signed in person inside one group they belong to. The member is never taken from the request.
+            Route::prefix('groups/{group}')->middleware('group.member')->name('groups.')->group(function () {
+                Route::get('cycles', [GroupController::class, 'cycles'])->name('cycles');
+                Route::get('me/summary', [SummaryController::class, 'show'])->name('me.summary');
+                Route::get('me/contributions', [MemberRecordsController::class, 'contributions'])->name('me.contributions');
+                Route::get('me/shares', [MemberRecordsController::class, 'shares'])->name('me.shares');
+                Route::get('me/fines', [MemberRecordsController::class, 'fines'])->name('me.fines');
+                Route::get('me/share-outs', [MemberRecordsController::class, 'shareOuts'])->name('me.share-outs');
+                Route::get('me/statement', [MemberRecordsController::class, 'statement'])->name('me.statement');
+            });
         });
     });
 });
