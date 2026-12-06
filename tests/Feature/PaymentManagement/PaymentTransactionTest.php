@@ -64,3 +64,18 @@ test('transactions can be searched by number', function () {
     $this->actingAs($this->chair)->getJson(route('payment-transactions.index', ['group_id' => $this->group->id, 'q' => $number]))->assertJsonCount(1, 'data');
     $this->actingAs($this->chair)->getJson(route('payment-transactions.index', ['group_id' => $this->group->id, 'q' => 'nothing-like-this']))->assertJsonCount(0, 'data');
 });
+
+test('transactions export with the chosen columns and the list filters, and members only get their own', function () {
+    recordApprovedContribution($this, $this->plainMember);
+    recordApprovedContribution($this, $this->treasurerMember);
+    $params = ['group_id' => $this->group->id, 'format' => 'pdf', 'columns' => ['transaction_number', 'amount']];
+
+    $columns = $this->actingAs($this->chair)->getJson(route('payment-transactions.index', ['group_id' => $this->group->id]))->json('options.export_columns');
+    expect(collect($columns)->pluck('value'))->toContain('transaction_number', 'amount', 'status');
+
+    $this->actingAs($this->chair)->get(route('payment-transactions.export', $params))->assertOk()->assertSee('2,000.00')->assertDontSee('Member');
+    $this->actingAs($this->chair)->get(route('payment-transactions.export', [...$params, 'status' => 'failed']))->assertOk()->assertSee('Nothing found.');
+    $this->actingAs($this->plain)->get(route('payment-transactions.export', $params))->assertOk()->assertSee('1,000.00')->assertDontSee('2,000.00');
+    $this->actingAs($this->chair)->getJson(route('payment-transactions.export', [...$params, 'columns' => ['nope']]))->assertUnprocessable();
+    $this->actingAs($this->outsider)->get(route('payment-transactions.export', $params))->assertForbidden();
+});

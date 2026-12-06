@@ -187,6 +187,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::patch('member-fines/{member_fine}/waive', [MemberFineController::class, 'waive'])->name('member-fines.waive');
     Route::post('member-fines/{member_fine}/payments', [MemberFineController::class, 'pay'])->name('member-fines.pay');
 
+    Route::get('payment-transactions/export', [PaymentTransactionController::class, 'export'])->name('payment-transactions.export');
     Route::get('payment-transactions', [PaymentTransactionController::class, 'index'])->name('payment-transactions.index');
 
     Route::get('members', [GroupMemberListController::class, 'index'])->name('members.index');
