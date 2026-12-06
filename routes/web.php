@@ -143,9 +143,11 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::resource('contributions', ContributionController::class)->only(['index', 'store', 'show', 'update', 'destroy']);
     Route::patch('contributions/{contribution}/approve', [ContributionController::class, 'approve'])->name('contributions.approve');
 
+    Route::get('group-incomes/export', [GroupIncomeController::class, 'export'])->name('group-incomes.export');
     Route::resource('group-incomes', GroupIncomeController::class)->only(['index', 'store']);
     Route::patch('group-incomes/{group_income}/approve', [GroupIncomeController::class, 'approve'])->name('group-incomes.approve');
 
+    Route::get('group-expenses/export', [GroupExpenseController::class, 'export'])->name('group-expenses.export');
     Route::resource('group-expenses', GroupExpenseController::class)->only(['index', 'store']);
     Route::patch('group-expenses/{group_expense}/approve', [GroupExpenseController::class, 'approve'])->name('group-expenses.approve');
     Route::patch('group-expenses/{group_expense}/pay', [GroupExpenseController::class, 'pay'])->name('group-expenses.pay');
@@ -188,6 +190,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::get('payment-transactions', [PaymentTransactionController::class, 'index'])->name('payment-transactions.index');
 
     Route::get('members', [GroupMemberListController::class, 'index'])->name('members.index');
+    Route::get('members/export', [GroupMemberListController::class, 'export'])->name('members.export');
     Route::get('members/import/template', [GroupMemberListController::class, 'template'])->name('members.template');
     Route::post('members/import', [GroupMemberListController::class, 'import'])->name('members.import');
     Route::get('members/{group_member}', [GroupMemberProfileController::class, 'show'])->whereNumber('group_member')->name('members.show');

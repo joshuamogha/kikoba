@@ -8,7 +8,8 @@
             <span v-if="canManage" class="small text-muted">Have fines on paper or in a spreadsheet? Import them in one file.</span>
             <span v-else></span>
             <div class="btn-group">
-                <a :href="exportUrl" class="btn btn-outline-secondary" title="Download each member's total fine, paid fine and balance, using the current filters"><i class="bi bi-download"></i> Export</a>
+                <button v-if="canManage" @click="exportModal = true" class="btn btn-success"><i class="bi bi-download"></i> Export</button>
+                <a :href="exportUrl" class="btn btn-outline-secondary" title="Download each member's total fine, paid fine and balance, using the current filters"><i class="bi bi-download"></i> Summary</a>
             </div>
         </div>
         <div class="card-body border-bottom pb-1">
@@ -93,6 +94,8 @@
             <template v-slot:footer><button @click="waive" class="btn btn-danger" :disabled="saving">Waive fine</button></template>
         </MediumModal>
 
+        <ExportModal v-if="exportModal" title="Export fines" :columns="options.export_columns ?? []" url="/member-fines/export" :params="exportParams" @close="exportModal = false" />
+
         <ImportModal v-if="importModal" title="Import member fines" template-url="/member-fines/import/template" upload-url="/member-fines/import" :group-id="groupId"
             :fields="[]" :columns="importColumns"
             note="Every row is issued as a pending fine in the month of its fine date. The member is identified by phone number and must be an active member; the fine type is matched by name. Without an amount, the fine type's default amount is used. A row identical to an existing fine (same member, type, date, amount and reason) is skipped, so the same file can be uploaded again safely. Up to 500 rows per file."
@@ -108,7 +111,7 @@ export default {
 
     data() {
         return {
-            endpoint: "/member-fines", payModal: false, waiveModal: false, importModal: false,
+            endpoint: "/member-fines", payModal: false, waiveModal: false, importModal: false, exportModal: false,
             importColumns: [
                 { name: "phone_number", required: true, description: "The member's phone number: it identifies the member. Spaces and dashes are ignored.", example: "0712345678" },
                 { name: "fine_type", required: true, description: "The name of an active fine type of this group.", example: "Absent" },
@@ -121,6 +124,10 @@ export default {
     },
 
     computed: {
+        exportParams() {
+            return { group_id: this.groupId, q: this.search, status: this.status, ...this.activeFilters };
+        },
+
         exportUrl() {
             return `${this.endpoint}/export?${new URLSearchParams({ q: this.search, status: this.status, group_id: this.groupId, ...this.activeFilters })}`;
         },

@@ -86,3 +86,20 @@ test('expenses can be filtered by financial cycle', function () {
     expect(collect($response->json('filters.cycles'))->pluck('value'))->toContain($cycleId);
     $this->actingAs($this->chair)->getJson(route('group-expenses.index', ['group_id' => $this->group->id]))->assertJsonCount(2, 'data');
 });
+
+test('expenses export with the chosen columns, the cycle filter and a total', function () {
+    $this->actingAs($this->chair)->postJson(route('group-expenses.store'), expensePayload($this, ['amount' => 45000]))->assertCreated();
+    $this->actingAs($this->chair)->postJson(route('group-expenses.store'), expensePayload($this, ['amount' => 7000, 'description' => 'Old stationery', 'expense_date' => now()->subYears(2)->toDateString()]))->assertCreated();
+
+    $columns = $this->actingAs($this->chair)->getJson(route('group-expenses.index', ['group_id' => $this->group->id]))->json('options.export_columns');
+    expect(collect($columns)->pluck('value'))->toContain('expense_number', 'amount', 'financial_cycle');
+
+    $cycleId = $this->group->groupExpenses()->orderByDesc('expense_date')->value('financial_cycle_id');
+    $params = ['group_id' => $this->group->id, 'format' => 'pdf', 'columns' => ['description', 'amount']];
+
+    $this->actingAs($this->chair)->get(route('group-expenses.export', [...$params, 'financial_cycle_id' => $cycleId]))
+        ->assertOk()->assertSee('Hall hire for the AGM')->assertSee('45,000.00')->assertDontSee('Old stationery')->assertDontSee('Payee');
+    $this->actingAs($this->chair)->get(route('group-expenses.export', $params))->assertOk()->assertSee('Old stationery');
+    $this->actingAs($this->chair)->getJson(route('group-expenses.export', [...$params, 'columns' => ['nope']]))->assertUnprocessable();
+    $this->actingAs($this->outsider)->get(route('group-expenses.export', $params))->assertForbidden();
+});

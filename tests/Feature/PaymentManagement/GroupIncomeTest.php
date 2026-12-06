@@ -71,3 +71,21 @@ test('plain members cannot record or approve incomes and foreign lookups are rej
         'amount' => -5,
     ]))->assertUnprocessable()->assertJsonValidationErrors(['income_category_id', 'amount']);
 });
+
+test('incomes can be filtered by financial cycle and exported with the chosen columns', function () {
+    $this->actingAs($this->chair)->postJson(route('group-incomes.store'), incomePayload($this))->assertCreated();
+    $this->actingAs($this->chair)->postJson(route('group-incomes.store'), incomePayload($this, ['description' => 'Old fundraiser', 'amount' => 9000, 'income_date' => now()->subYears(2)->toDateString()]))->assertCreated();
+    $cycleId = $this->group->groupIncomes()->orderByDesc('income_date')->value('financial_cycle_id');
+    $params = ['group_id' => $this->group->id];
+
+    $list = $this->actingAs($this->chair)->getJson(route('group-incomes.index', [...$params, 'financial_cycle_id' => $cycleId]))->assertOk()->assertJsonCount(1, 'data');
+    expect(collect($list->json('filters.cycles'))->pluck('value'))->toContain($cycleId)
+        ->and(collect($list->json('options.export_columns'))->pluck('value'))->toContain('income_number', 'amount');
+
+    $export = [...$params, 'format' => 'pdf', 'columns' => ['description', 'amount']];
+    $this->actingAs($this->chair)->get(route('group-incomes.export', [...$export, 'financial_cycle_id' => $cycleId]))
+        ->assertOk()->assertSee('Registration of new members')->assertSee('30,000.00')->assertDontSee('Old fundraiser')->assertDontSee('Fund');
+    $this->actingAs($this->chair)->get(route('group-incomes.export', $export))->assertOk()->assertSee('Old fundraiser');
+    $this->actingAs($this->chair)->getJson(route('group-incomes.export', [...$export, 'columns' => ['nope']]))->assertUnprocessable();
+    $this->actingAs($this->outsider)->get(route('group-incomes.export', $export))->assertForbidden();
+});

@@ -137,3 +137,17 @@ test('the export lists each member with total, paid and balance and ends with th
 
     expect($own)->toContain('"Overall total",3000.00,500.00,2500.00')->not->toContain($this->friendMember->name);
 });
+
+test('fines export one row each with the chosen columns and the list filters, next to the member summary', function () {
+    $this->actingAs($this->chair)->postJson(route('member-fines.store'), fineIssuePayload($this, ['amount' => 2000, 'reason' => 'Missed the meeting']))->assertCreated();
+    $params = ['group_id' => $this->group->id];
+
+    $columns = $this->actingAs($this->chair)->getJson(route('member-fines.index', $params))->json('options.export_columns');
+    expect(collect($columns)->pluck('value'))->toContain('fine_number', 'balance');
+
+    $this->actingAs($this->chair)->get(route('member-fines.export', [...$params, 'format' => 'pdf', 'columns' => ['reason', 'amount']]))
+        ->assertOk()->assertSee('Missed the meeting')->assertSee('2,000.00')->assertDontSee('Balance');
+    $this->actingAs($this->chair)->get(route('member-fines.export', [...$params, 'format' => 'pdf', 'status' => 'paid', 'columns' => ['amount']]))->assertSee('Nothing found.');
+    $this->actingAs($this->chair)->getJson(route('member-fines.export', [...$params, 'format' => 'pdf', 'columns' => ['nope']]))->assertUnprocessable();
+    $this->actingAs($this->outsider)->get(route('member-fines.export', [...$params, 'format' => 'pdf']))->assertForbidden();
+});

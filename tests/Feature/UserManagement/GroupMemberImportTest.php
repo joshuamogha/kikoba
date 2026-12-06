@@ -123,3 +123,16 @@ test('the file must be a csv with the right headings and at least one member', f
 
     expect($this->group->groupMembers()->count())->toBe(2);
 });
+
+test('leaders export the members with the chosen columns and the list filters; others cannot', function () {
+    $params = ['group_id' => $this->group->id, 'format' => 'pdf', 'columns' => ['name', 'roles', 'shares_count']];
+
+    $list = $this->actingAs($this->chair)->getJson(route('members.index', ['group_id' => $this->group->id]))->assertOk();
+    expect(collect($list->json('options.export_columns'))->pluck('value'))->toContain('member_number', 'email', 'status');
+
+    $this->actingAs($this->chair)->get(route('members.export', $params))->assertOk()->assertSee($this->plain->name)->assertSee('Roles')->assertDontSee('Phone');
+    $this->actingAs($this->chair)->get(route('members.export', [...$params, 'q' => 'nobody-matches-this']))->assertOk()->assertSee('Nothing found.');
+    $this->actingAs($this->chair)->get(route('members.export', [...$params, 'format' => 'xlsx']))->assertOk();
+    $this->actingAs($this->plain)->get(route('members.export', $params))->assertForbidden();
+    $this->actingAs($this->outsider)->get(route('members.export', $params))->assertForbidden();
+});

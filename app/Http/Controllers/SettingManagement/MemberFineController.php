@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\SettingManagement;
 
+use App\Actions\SettingManagement\BuildFineExport;
 use App\Actions\SettingManagement\ManageMemberFine;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PaymentManagement\Concerns\ResolvesPaymentGroup;
@@ -13,13 +14,16 @@ use App\Models\SettingManagement\MemberFine;
 use App\Models\UserManagement\Group;
 use App\Support\BillingPeriod;
 use App\Support\ReportCsv;
+use App\Support\TableExport;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
 use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MemberFineController extends Controller
@@ -68,6 +72,7 @@ class MemberFineController extends Controller
                 'members' => $this->memberOptions($group),
                 'fine_types' => $group->fineTypes()->where('status', 'active')->orderBy('name')->get(['id', 'name', 'default_amount', 'calculation_type'])
                     ->map(fn ($type) => ['value' => $type->id, 'label' => $type->name, 'default_amount' => (float) $type->default_amount, 'calculation_type' => $type->calculation_type])->all(),
+                'export_columns' => TableExport::options(BuildFineExport::columns()),
                 'payment_methods' => $this->options($group->paymentMethods()->where('is_active', true)->orderBy('display_order')->orderBy('id')),
             ] : null,
         ])->response();
@@ -104,9 +109,14 @@ class MemberFineController extends Controller
      * The member fines CSV: one line per member with their total fine, paid fine and balance, then the overall totals.
      * It uses the same filters as the list.
      */
-    public function export(Request $request): StreamedResponse
+    public function export(Request $request): BinaryFileResponse|StreamedResponse|View
     {
         $group = $this->groupFor($request);
+
+        if (TableExport::wanted($request)) {
+            return $this->exportTable($request, $group);
+        }
+
         $fines = $this->filteredQuery($request, $group, Gate::allows('managePayments', $group))
             ->with('groupMember:id,name')
             ->get(['id', 'group_member_id', 'amount', 'amount_paid', 'balance']);
@@ -121,6 +131,22 @@ class MemberFineController extends Controller
         $rows[] = ['Overall total', ...$this->sums($fines)];
 
         return ReportCsv::download('member-fines-'.str($group->name)->slug().'.csv', $rows);
+    }
+
+    /**
+     * The fines the list shows (same filters), one row each, with only the chosen columns, as Excel, CSV or a print-ready page.
+     */
+    private function exportTable(Request $request, Group $group): BinaryFileResponse|StreamedResponse|View
+    {
+        $columns = BuildFineExport::columns();
+        $choices = TableExport::choices($request, array_keys($columns));
+        $fines = $this->filteredQuery($request, $group, Gate::allows('managePayments', $group))
+            ->with([...self::RELATIONS, 'financialCycle'])->orderByDesc('fine_date')->orderByDesc('id')->get();
+        $status = $request->string('status')->toString();
+
+        return TableExport::respond($choices['format'], 'fines-'.str($group->name)->slug(), $group->name, 'Fines', ($status === '' ? 'All statuses' : ucfirst($status)).' · '.$group->currency, [
+            TableExport::table($fines, $columns, $choices['columns']),
+        ]);
     }
 
     /**

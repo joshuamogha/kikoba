@@ -2,16 +2,19 @@
 
 namespace App\Http\Controllers\UserManagement;
 
+use App\Actions\UserManagement\BuildMemberExport;
 use App\Actions\UserManagement\BuildMemberList;
 use App\Actions\UserManagement\ImportGroupMembers;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PaymentManagement\Concerns\ResolvesPaymentGroup;
 use App\Http\Requests\UserManagement\ImportGroupMembersRequest;
+use App\Support\TableExport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class GroupMemberListController extends Controller
@@ -30,6 +33,24 @@ class GroupMemberListController extends Controller
         $group = $this->groupFor($request);
 
         return $list->handle($request, $group, Gate::allows('manageMembers', $group));
+    }
+
+    /**
+     * Download the members the list shows (same search and status) with only the chosen columns, as Excel, CSV or a print-ready
+     * page to save as PDF. Only those who manage members may, as the export includes account emails.
+     */
+    public function export(Request $request, BuildMemberList $list): BinaryFileResponse|StreamedResponse|View
+    {
+        $group = $this->groupFor($request);
+        Gate::authorize('manageMembers', $group);
+
+        $columns = BuildMemberExport::columns();
+        $choices = TableExport::choices($request, array_keys($columns));
+        $status = $request->string('status')->toString();
+
+        return TableExport::respond($choices['format'], 'members-'.str($group->name)->slug(), $group->name, 'Members', ($status === '' ? 'All statuses' : ucfirst($status)).' · '.$group->name, [
+            TableExport::table($list->query($request, $group)->get(), $columns, $choices['columns']),
+        ]);
     }
 
     /**

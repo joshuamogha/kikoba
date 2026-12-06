@@ -25,6 +25,7 @@
                     <div v-if="canManage" class="btn-group">
                         <button @click="openAddModal" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Add member</button>
                         <button @click="importModal = true" class="btn btn-outline-primary"><i class="bi bi-upload"></i> Import</button>
+                        <button @click="exportModal = true" class="btn btn-success"><i class="bi bi-download"></i> Export</button>
                     </div>
                 </div>
             </div>
@@ -148,6 +149,8 @@
             </template>
         </MediumModal>
 
+        <ExportModal v-if="exportModal" title="Export members" :columns="exportColumns" url="/members/export" :params="exportParams" @close="exportModal = false" />
+
         <ImportModal v-if="importModal" title="Import members" template-url="/members/import/template" upload-url="/members/import" :group-id="activeGroupId"
             :columns="importColumns" note="Keep the first row as the headings. Up to 500 members per file. People already in the group are skipped. New members get the group's Ordinary Member type and the Member role."
             @close="importModal = false" @imported="getMembers(1)" />
@@ -189,6 +192,8 @@ export default {
             preview: null,
             lookedUp: false,
             importModal: false,
+            exportModal: false,
+            exportColumns: [],
             importColumns: [
                 { name: "name", required: true, description: "The member's full name.", example: "Asha Juma" },
                 { name: "phone_number", required: true, description: "A Tanzanian mobile number, written any way: 0712345678, 255712345678 or +255 712 345 678. Spaces and dashes are ignored. A number that belongs to a registered user links to their account.", example: "0712345678" },
@@ -199,6 +204,9 @@ export default {
     computed: {
         activeGroupId() {
             return Number(this.currentGroupId) || 0;
+        },
+        exportParams() {
+            return { group_id: this.activeGroupId, q: this.search, status: this.status };
         },
         base() {
             return `/groups/${this.currentGroupId}/members`;
@@ -223,6 +231,7 @@ export default {
                     this.canManage = response.data.can_manage;
                     this.membershipTypes = response.data.options?.membership_types ?? [];
                     this.assignableRoles = response.data.options?.assignable_roles ?? [];
+                    this.exportColumns = response.data.options?.export_columns ?? [];
                     this.loaded = true;
                 })
                 .catch(this.handleError);

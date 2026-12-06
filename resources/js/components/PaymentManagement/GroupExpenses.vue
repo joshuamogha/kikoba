@@ -2,7 +2,11 @@
     <div class="card">
         <div class="card-header">
             <PaymentToolbar title="Group expenses" :groups="groups" :group-id="groupId" :statuses="statuses"
-                :can-manage="canManage" add-label="Add expense" @group="onGroup" @search="onSearch" @status="onStatus" @add="openAdd" />
+                :can-manage="canManage" add-label="Add expense" @group="onGroup" @search="onSearch" @status="onStatus" @add="openAdd">
+                <template v-slot:actions>
+                    <button @click="exportModal = true" class="btn btn-success"><i class="bi bi-download"></i> Export</button>
+                </template>
+            </PaymentToolbar>
         </div>
         <div class="card-body border-bottom pb-1">
             <ListFilters :model-value="filters" :cycles="filterOptions.cycles" :with-month="false" @update:modelValue="onFilters" />
@@ -35,6 +39,8 @@
         </div>
         <div v-if="meta.total" class="card-footer"><Pagination :meta="meta" @change="load" /></div>
 
+        <ExportModal v-if="exportModal" title="Export expenses" :columns="options.export_columns ?? []" url="/group-expenses/export" :params="exportParams" @close="exportModal = false" />
+
         <LargeModal v-if="formModal" @close="closeModal">
             <template v-slot:header><h4>Add expense</h4></template>
             <template v-slot:body>
@@ -63,7 +69,13 @@ export default {
     mixins: [paymentPage],
 
     data() {
-        return { endpoint: "/group-expenses", statuses: ['draft', 'approved', 'paid'], hasPay: true };
+        return { endpoint: "/group-expenses", statuses: ['draft', 'approved', 'paid'], hasPay: true, exportModal: false };
+    },
+
+    computed: {
+        exportParams() {
+            return { group_id: this.groupId, q: this.search, status: this.status, ...this.activeFilters };
+        },
     },
 
     methods: {
