@@ -73,3 +73,16 @@ test('an expense needs a payee and this group\'s category', function () {
         'group_expense_category_id' => $this->other->groupExpenseCategories()->value('id'),
     ]))->assertUnprocessable()->assertJsonValidationErrors(['payee_name', 'group_expense_category_id']);
 });
+
+test('expenses can be filtered by financial cycle', function () {
+    $this->actingAs($this->chair)->postJson(route('group-expenses.store'), expensePayload($this, ['expense_date' => now()->toDateString()]))->assertCreated();
+    $this->actingAs($this->chair)->postJson(route('group-expenses.store'), expensePayload($this, ['expense_date' => now()->subYears(2)->toDateString()]))->assertCreated();
+
+    $cycleId = $this->group->groupExpenses()->orderByDesc('expense_date')->value('financial_cycle_id');
+
+    $response = $this->actingAs($this->chair)->getJson(route('group-expenses.index', ['group_id' => $this->group->id, 'financial_cycle_id' => $cycleId]))
+        ->assertOk()->assertJsonCount(1, 'data');
+
+    expect(collect($response->json('filters.cycles'))->pluck('value'))->toContain($cycleId);
+    $this->actingAs($this->chair)->getJson(route('group-expenses.index', ['group_id' => $this->group->id]))->assertJsonCount(2, 'data');
+});

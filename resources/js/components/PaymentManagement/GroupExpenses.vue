@@ -4,6 +4,9 @@
             <PaymentToolbar title="Group expenses" :groups="groups" :group-id="groupId" :statuses="statuses"
                 :can-manage="canManage" add-label="Add expense" @group="onGroup" @search="onSearch" @status="onStatus" @add="openAdd" />
         </div>
+        <div class="card-body border-bottom pb-1">
+            <ListFilters :model-value="filters" :cycles="filterOptions.cycles" :with-month="false" @update:modelValue="onFilters" />
+        </div>
         <div class="card-body p-0">
             <table class="table table-striped mb-0 align-middle">
                 <thead>

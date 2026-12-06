@@ -4,7 +4,7 @@
             <MemberSearchable :model-value="modelValue.group_member_id ?? ''" label="" :options="members" placeholder="Filter by member..."
                 @update:modelValue="update('group_member_id', $event)" />
         </div>
-        <div class="col-12 col-sm-6 col-lg-2">
+        <div v-if="withMonth" class="col-12 col-sm-6 col-lg-2">
             <MonthPicker :model-value="modelValue.month ?? ''" label="" placeholder="Filter by month" @update:modelValue="update('month', $event)" />
         </div>
         <div v-if="funds.length" class="col-12 col-sm-6 col-lg-3">
@@ -52,6 +52,7 @@ export default {
         cycles: { type: Array, default: () => [] },
         funds: { type: Array, default: () => [] },
         fineTypes: { type: Array, default: () => [] },
+        withMonth: { type: Boolean, default: true },
     },
 
     emits: ["update:modelValue"],

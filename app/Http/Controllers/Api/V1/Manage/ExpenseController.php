@@ -24,10 +24,11 @@ class ExpenseController extends Controller
 
     public function index(Request $request, Group $group): AnonymousResourceCollection
     {
-        $request->validate(['status' => ['nullable', 'in:draft,approved,paid']]);
+        $request->validate(['status' => ['nullable', 'in:draft,approved,paid'], 'financial_cycle_id' => ['nullable', 'integer']]);
 
         return ExpenseResource::collection($group->groupExpenses()->with(self::RELATIONS)
             ->when($request->filled('status'), fn ($query) => $query->where('status', $request->string('status')->toString()))
+            ->when($request->filled('financial_cycle_id'), fn ($query) => $query->where('financial_cycle_id', $request->integer('financial_cycle_id')))
             ->orderByDesc('expense_date')->orderByDesc('id')->paginate(20)->withQueryString());
     }
 
