@@ -107,3 +107,17 @@ test('an empty cycle can be deleted but one with records cannot, and only manage
     $this->assertDatabaseMissing('financial_cycles', ['id' => $empty]);
     $this->assertDatabaseHas('financial_cycles', ['id' => $used]);
 });
+
+test('only one cycle can be open at a time: the open one must be closed first', function () {
+    $first = $this->actingAs($this->chair)->postJson(route('financial-cycles.store'), cyclePayload($this->group, ['name' => 'FY 2025']))->json('data.id');
+    $second = $this->actingAs($this->chair)->postJson(route('financial-cycles.store'), cyclePayload($this->group, ['name' => 'FY 2026', 'start_date' => '2026-12-01', 'end_date' => '2027-11-30']))->json('data.id');
+
+    $this->actingAs($this->chair)->patchJson(route('financial-cycles.open', $first))->assertOk();
+    $this->actingAs($this->chair)->patchJson(route('financial-cycles.open', $second))->assertUnprocessable()->assertJsonPath('message', fn ($message) => str_contains($message, 'FY 2025 is still open'));
+
+    $this->actingAs($this->chair)->patchJson(route('financial-cycles.close', $first))->assertOk();
+    $this->actingAs($this->chair)->patchJson(route('financial-cycles.open', $second))->assertOk();
+    $this->actingAs($this->chair)->patchJson(route('financial-cycles.open', $first))->assertUnprocessable();
+
+    expect($this->group->financialCycles()->where('status', 'open')->count())->toBe(1);
+});

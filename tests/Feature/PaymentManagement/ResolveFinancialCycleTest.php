@@ -48,8 +48,8 @@ test('an open cycle wins over a draft, a draft is opened, and a closed cycle sti
 });
 
 test('without a cycle a calendar-year cycle is opened, shortened so it never overlaps a neighbour', function () {
-    makeCycle($this, 'Ends in March', '2025-04-01', '2026-03-31', 'open');
-    makeCycle($this, 'Starts in October', '2026-10-01', '2027-09-30', 'open');
+    makeCycle($this, 'Ends in March', '2025-04-01', '2026-03-31', 'closed');
+    makeCycle($this, 'Starts in October', '2026-10-01', '2027-09-30', 'closed');
 
     $cycle = resolveCycleFor($this, '2026-06-15');
 
@@ -82,4 +82,17 @@ test('shares for both years of a cross-year cycle land in one calendar of twelve
         ->assertJsonPath('data.totals.2026-11', 15000);
 
     expect($response->json('data.grand_total'))->toBe(25000);
+});
+
+test('a group keeps one open cycle: old data goes to a closed cycle and a draft is not opened beside the open one', function () {
+    $open = makeCycle($this, 'This year', '2026-01-01', '2026-12-31', 'open');
+    $draft = makeCycle($this, 'Next year', '2027-01-01', '2027-12-31', 'draft');
+
+    $old = resolveCycleFor($this, '2023-05-01');
+
+    expect($old->status)->toBe('closed')->and($old->closed_at)->not->toBeNull()
+        ->and(resolveCycleFor($this, '2027-03-01')->id)->toBe($draft->id)
+        ->and($draft->fresh()->status)->toBe('draft')
+        ->and(resolveCycleFor($this, '2026-06-01')->id)->toBe($open->id)
+        ->and($this->group->financialCycles()->where('status', 'open')->count())->toBe(1);
 });

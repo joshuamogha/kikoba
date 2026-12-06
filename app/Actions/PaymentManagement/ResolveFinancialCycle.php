@@ -10,8 +10,9 @@ class ResolveFinancialCycle
 {
     /**
      * The cycle that covers the date: an open one first, then a draft one (which is opened, because the leaders defined it for these
-     * months), then any other, such as a closed cycle when old data is back-captured. When no cycle covers the date, a calendar-year
-     * cycle is opened, shortened so that it never overlaps an existing cycle.
+     * months, unless another cycle is already open), then any other, such as a closed cycle when old data is back-captured. When no
+     * cycle covers the date, a calendar-year cycle is created, shortened so that it never overlaps an existing cycle. A group has only
+     * one open cycle at a time: the new cycle is opened only when none is open, otherwise it is created closed (it holds old data).
      */
     public function handle(Group $group, Carbon $date, int $userId): FinancialCycle
     {
@@ -22,8 +23,10 @@ class ResolveFinancialCycle
 
         $existing = $covering->firstWhere('status', 'open') ?? $covering->firstWhere('status', 'draft') ?? $covering->first();
 
+        $hasOpenCycle = $group->financialCycles()->where('status', 'open')->exists();
+
         if ($existing !== null) {
-            if ($existing->status === 'draft') {
+            if ($existing->status === 'draft' && ! $hasOpenCycle) {
                 $existing->update(['status' => 'open', 'opened_by' => $userId]);
             }
 
@@ -50,8 +53,9 @@ class ResolveFinancialCycle
             'cycle_number' => $group->financialCycles()->max('cycle_number') + 1,
             'start_date' => $start->toDateString(),
             'end_date' => $end->toDateString(),
-            'status' => 'open',
-            'opened_by' => $userId,
+            ...$hasOpenCycle
+                ? ['status' => 'closed', 'closed_by' => $userId, 'closed_at' => now()]
+                : ['status' => 'open', 'opened_by' => $userId],
         ]);
     }
 }

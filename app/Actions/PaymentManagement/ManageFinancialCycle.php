@@ -36,13 +36,17 @@ class ManageFinancialCycle
     }
 
     /**
-     * Open a draft cycle, or reopen a closed one.
+     * Open a draft cycle, or reopen a closed one. A group has only one open cycle at a time, so the open one must be closed first.
      *
      * @throws InvalidArgumentException
      */
     public function open(FinancialCycle $cycle, User $user): FinancialCycle
     {
         throw_unless(in_array($cycle->status, ['draft', 'closed'], true), InvalidArgumentException::class, 'Only a draft or closed cycle can be opened.');
+
+        $open = $cycle->group->financialCycles()->where('status', 'open')->whereKeyNot($cycle->id)->first();
+
+        throw_if($open !== null, InvalidArgumentException::class, ($open?->name ?? 'Another cycle').' is still open. A group can have only one open cycle: close it before opening another.');
 
         $cycle->update([
             'status' => 'open',
