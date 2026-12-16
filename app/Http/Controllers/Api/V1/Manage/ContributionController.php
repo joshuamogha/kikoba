@@ -81,7 +81,7 @@ class ContributionController extends Controller
 
         $contribution = $this->attempt(fn () => $update->handle(
             $contribution, $request->user(), BillingPeriod::start($request->validated('period'), $date),
-            $request->safe()->only(['group_member_id', 'payment_method_id', 'contribution_date', 'external_reference', 'notes']), $request->validated('items'),
+            $request->safe()->only(['group_member_id', 'payment_method_id', 'contribution_date', 'external_reference', 'notes', 'financial_cycle_id']), $request->validated('items'),
         ));
 
         return $this->answer(new ContributionResource($contribution->load(self::RELATIONS)), 'Contribution updated.');

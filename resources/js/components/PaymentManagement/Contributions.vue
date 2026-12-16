@@ -53,8 +53,8 @@
                                 <template v-if="canManage">
                                     <button v-if="item.status === 'pending'" @click="approve(item)" class="btn btn-success" title="Approve"><i class="bi bi-check-lg"></i></button>
                                     <button v-if="item.editable" @click="openEdit(item)" class="btn btn-secondary" title="Edit"><i class="bi bi-pencil"></i></button>
-                                    <button v-if="item.editable" @click="deleting = item" class="btn btn-danger" title="Delete"><i class="bi bi-trash"></i></button>
-                                    <span v-if="item.share_linked" class="badge text-bg-light border align-self-center" title="Recorded from a share purchase: change it on the Shares page">Share</span>
+                                    <button v-if="item.deletable" @click="deleting = item" class="btn btn-danger" title="Delete"><i class="bi bi-trash"></i></button>
+                                    <span v-if="item.share_linked" class="badge text-bg-light border align-self-center" title="Recorded from a share purchase">Share</span>
                                 </template>
                             </div>
                         </td>
@@ -68,7 +68,12 @@
         <LargeModal v-if="formModal" @close="closeModal">
             <template v-slot:header><h4>{{ form.id ? "Edit contribution" : "Add contribution" }}</h4></template>
             <template v-slot:body>
+                <div v-if="form.cycle_closed || form.share_linked" class="alert alert-warning py-2">
+                    <div v-if="form.share_linked">This contribution bought shares. Changing the member, month or share amount records the shares again.</div>
+                    <div v-if="form.cycle_closed">Its cycle is closed. Editing does not recalculate any share out, so check the share out of this cycle.</div>
+                </div>
                 <div class="row">
+                    <div v-if="form.id" class="col-md-12"><BaseSelect v-model="form.financial_cycle_id" label="Financial cycle" :options="cycleChoices" :error="errors.financial_cycle_id?.[0]" /></div>
                     <div class="col-md-6"><MemberSearchable v-model="form.group_member_id" label="Member" :options="memberChoices" :error="errors.group_member_id?.[0]" /></div>
                     <div class="col-md-6"><BaseSelect v-model="form.payment_method_id" label="Payment method" :options="methodChoices" :error="errors.payment_method_id?.[0]" /></div>
                     <div class="col-md-6"><DatePicker v-model="form.contribution_date" label="Date paid" :error="errors.contribution_date?.[0]" /></div>
@@ -154,7 +159,7 @@
                     <div class="col-md-12"><strong>Notes:</strong> {{ detail.notes ?? "-" }}</div>
                 </div>
                 <div v-if="detail.share_linked" class="alert alert-info py-2 mt-2 mb-0">
-                    Records a share purchase ({{ detail.share_purchases.map((purchase) => `${purchase.number}: ${purchase.shares} shares`).join(", ") }}). Change it on the Shares page.
+                    Records a share purchase ({{ detail.share_purchases.map((purchase) => `${purchase.number}: ${purchase.shares} shares`).join(", ") }}). Editing it updates the shares too.
                 </div>
                 <table class="table table-sm table-bordered mt-3 mb-0">
                     <thead><tr><th>Fund</th><th class="text-end">Amount</th></tr></thead>
@@ -248,6 +253,10 @@ export default {
 
             return current && !(this.options.members ?? []).some((member) => member.value === current.value) ? [current, ...this.options.members] : (this.options.members ?? []);
         },
+        cycleChoices() {
+            return this.filterOptions.cycles;
+        },
+
         methodChoices() {
             const current = this.form.current_method;
 
@@ -283,6 +292,11 @@ export default {
         openEdit(item) {
             this.openForm({
                 id: item.id,
+                financial_cycle_id: item.financial_cycle_id,
+                original_cycle_id: item.financial_cycle_id,
+                original_period: item.period,
+                share_linked: item.share_linked,
+                cycle_closed: item.cycle_closed,
                 group_member_id: item.member.id,
                 payment_method_id: item.payment_method_id,
                 contribution_date: item.contribution_date,
@@ -314,7 +328,12 @@ export default {
             const items = Object.entries(this.form.amounts)
                 .filter(([, amount]) => Number(amount) > 0)
                 .map(([fundId, amount]) => ({ group_fund_id: Number(fundId), amount }));
-            const { amounts, current_member, current_method, current_funds, id, ...rest } = this.form;
+            const { amounts, current_member, current_method, current_funds, id, original_cycle_id, original_period, share_linked, cycle_closed, ...rest } = this.form;
+
+            // An untouched cycle is left to the server, which follows the month when the month changes.
+            if (String(rest.financial_cycle_id) === String(original_cycle_id) && rest.period !== original_period) {
+                delete rest.financial_cycle_id;
+            }
             const payload = { ...rest, items, group_id: this.groupId };
 
             this.submit(id ? axios.put(`${this.endpoint}/${id}`, payload) : axios.post(this.endpoint, payload));

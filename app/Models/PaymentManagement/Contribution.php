@@ -36,7 +36,7 @@ class Contribution extends Model
     }
 
     /**
-     * Whether the contribution belongs to a closed cycle, whose contributions can no longer be edited or deleted.
+     * Whether the contribution belongs to a closed cycle, whose contributions cannot be deleted.
      */
     public function isInClosedCycle(): bool
     {

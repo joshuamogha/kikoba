@@ -35,6 +35,7 @@ class UpdateContributionRequest extends GroupScopedRequest
                 ->where(fn ($query) => $query->where('is_active', true)->orWhere('id', $contribution->payment_method_id))],
             'contribution_date' => ['required', 'date', 'before_or_equal:today'],
             'period' => BillingPeriod::rules(),
+            'financial_cycle_id' => ['sometimes', 'required', 'integer', Rule::exists('financial_cycles', 'id')->where('group_id', $contribution->group_id)],
             'external_reference' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'items' => ['required', 'array', 'min:1'],

@@ -40,7 +40,7 @@ class ContributionResource extends JsonResource
             'approved_at' => $this->approved_at?->toIso8601String(),
             'share_linked' => $shareLinked,
             'can_approve' => $this->status === 'pending',
-            'can_edit' => ! $shareLinked && ! $this->isInClosedCycle(),
+            'can_edit' => true,
             'funds' => $this->contributionItems->map(fn ($item) => [
                 'id' => $item->group_fund_id,
                 'name' => $item->groupFund->name,

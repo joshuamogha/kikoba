@@ -42,7 +42,10 @@ class ContributionResource extends JsonResource
             'payment_transaction' => $transaction?->transaction_number,
             'share_linked' => $shareLinked,
             'share_purchases' => $this->shareTransactions->map(fn ($purchase) => ['number' => $purchase->transaction_number, 'shares' => $purchase->number_of_shares])->all(),
-            'editable' => $canManage && ! $shareLinked && ! $this->isInClosedCycle(),
+            'editable' => $canManage,
+            'deletable' => $canManage && ! $shareLinked && ! $this->isInClosedCycle(),
+            'financial_cycle_id' => $this->financial_cycle_id,
+            'cycle_closed' => $this->isInClosedCycle(),
             'funds' => $this->contributionItems->map(fn ($item) => ['id' => $item->group_fund_id, 'name' => $item->groupFund->name, 'amount' => (float) $item->amount])->all(),
         ];
     }

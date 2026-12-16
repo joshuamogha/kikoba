@@ -166,40 +166,69 @@ test('a fund that was deactivated after the payment can stay on the contribution
         ->assertUnprocessable()->assertJsonValidationErrors('items.0.group_fund_id');
 });
 
-test('a contribution that records a share purchase is viewed here but changed on the Shares page', function () {
-    createFundFor($this->group, [
+test('a contribution that bought shares can be edited: the shares follow it, but it cannot be deleted', function () {
+    $fund = createFundFor($this->group, [
         'fund_type_id' => $this->group->fundTypes()->where('code', 'SHR')->value('id'), 'name' => 'Hisa (Shares)', 'code' => 'SHR',
     ]);
     buyShares($this, $this->plainMember, '2026-02', 2, '2026-02-10');
-    $id = Contribution::query()->latest('id')->value('id');
+    $contribution = Contribution::query()->latest('id')->first();
+    $purchaseId = $contribution->shareTransactions()->value('id');
+    $lastYear = $this->group->financialCycles()->where('name', 'Cycle 2025')->value('id');
+    $edit = fn (array $overrides) => $this->actingAs($this->chair)->putJson(route('contributions.update', $contribution), editPayload($this, [
+        'period' => '2026-02', 'items' => [['group_fund_id' => $fund->id, 'amount' => 10000]], ...$overrides,
+    ]));
 
-    $this->actingAs($this->chair)->getJson(route('contributions.show', $id))->assertOk()
-        ->assertJsonPath('data.share_linked', true)->assertJsonPath('data.editable', false)->assertJsonPath('data.share_purchases.0.shares', 2);
+    $edit(['financial_cycle_id' => $lastYear])->assertOk()->assertJsonPath('data.cycle', 'Cycle 2025');
+    expect($contribution->shareTransactions()->sole()->only('id', 'financial_cycle_id'))->toBe(['id' => $purchaseId, 'financial_cycle_id' => $lastYear]);
 
-    $this->actingAs($this->chair)->putJson(route('contributions.update', $id), editPayload($this))->assertUnprocessable()->assertJsonPath('error', fn ($message) => str_contains($message, 'Shares page'));
-    $this->actingAs($this->chair)->deleteJson(route('contributions.destroy', $id))->assertUnprocessable();
+    $edit(['items' => [['group_fund_id' => $fund->id, 'amount' => 15000]]])->assertOk()->assertJsonPath('data.share_purchases.0.shares', 3);
+    expect($contribution->shareTransactions()->sole()->financial_cycle_id)->toBe($lastYear);
 
-    $this->assertDatabaseHas('contributions', ['id' => $id]);
+    $this->actingAs($this->chair)->deleteJson(route('contributions.destroy', $contribution))->assertUnprocessable();
+    $this->assertDatabaseHas('contributions', ['id' => $contribution->id]);
 });
 
-test('a contribution cannot be edited or deleted when its cycle is closed, or moved into a closed cycle', function () {
+test('shares that were already reversed stop the share amount from changing', function () {
+    $fund = createFundFor($this->group, [
+        'fund_type_id' => $this->group->fundTypes()->where('code', 'SHR')->value('id'), 'name' => 'Hisa (Shares)', 'code' => 'SHR',
+    ]);
+    buyShares($this, $this->plainMember, '2026-02', 2, '2026-02-10');
+    $contribution = Contribution::query()->latest('id')->first();
+    $purchase = $contribution->shareTransactions()->sole();
+    $this->actingAs($this->chair)->postJson(route('groups.shares.adjustments.store', [$this->group, $purchase]), [
+        'type' => 'reversal', 'transaction_date' => '2026-02-11', 'reason' => 'Wrong entry',
+    ])->assertSuccessful();
+
+    $this->actingAs($this->chair)->putJson(route('contributions.update', $contribution), editPayload($this, [
+        'period' => '2026-02', 'items' => [['group_fund_id' => $fund->id, 'amount' => 15000]],
+    ]))->assertUnprocessable()->assertJsonPath('error', UpdateContribution::ADJUSTED_SHARES_MESSAGE);
+
+    expect((float) $contribution->fresh()->total_amount)->toBe(10000.0)
+        ->and($contribution->shareTransactions()->sole()->number_of_shares)->toBe(2);
+});
+
+test('a contribution in a closed cycle can be edited and moved, but not deleted', function () {
     $id = payFor($this, $this->plainMember, '2026-02', 20000);
-    $lastYear = $this->group->financialCycles()->where('name', 'Cycle 2025')->first();
-    $lastYear->update(['status' => 'closed']);
     $contribution = Contribution::query()->findOrFail($id);
-
-    $this->actingAs($this->chair)->putJson(route('contributions.update', $id), editPayload($this, ['period' => '2025-12']))
-        ->assertUnprocessable()->assertJsonPath('error', UpdateContribution::CLOSED_CYCLE_MESSAGE);
-    expect($contribution->fresh()->financial_cycle_id)->toBe($contribution->financial_cycle_id)
-        ->and((float) $contribution->fresh()->total_amount)->toBe(20000.0);
-
     $contribution->financialCycle->update(['status' => 'closed']);
+    $lastYear = $this->group->financialCycles()->where('name', 'Cycle 2025')->value('id');
 
     $this->actingAs($this->chair)->getJson(route('contributions.show', $id))->assertOk()
-        ->assertJsonPath('data.editable', false);
-    $this->actingAs($this->chair)->putJson(route('contributions.update', $id), editPayload($this))
-        ->assertUnprocessable()->assertJsonPath('error', UpdateContribution::CLOSED_CYCLE_MESSAGE);
+        ->assertJsonPath('data.editable', true)->assertJsonPath('data.deletable', false)->assertJsonPath('data.cycle_closed', true);
     $this->actingAs($this->chair)->deleteJson(route('contributions.destroy', $id))
         ->assertUnprocessable()->assertJsonPath('error', UpdateContribution::CLOSED_CYCLE_MESSAGE);
-    expect((float) $contribution->fresh()->total_amount)->toBe(20000.0);
+
+    $this->actingAs($this->chair)->putJson(route('contributions.update', $id), editPayload($this, ['financial_cycle_id' => $lastYear]))
+        ->assertOk()->assertJsonPath('data.cycle', 'Cycle 2025')->assertJsonPath('data.total_amount', 20000);
+});
+
+test('a contribution cannot be moved into the cycle of another group', function () {
+    $id = payFor($this, $this->plainMember, '2026-02', 20000);
+    $theirs = createGroupFor(User::factory()->create(), ['name' => 'Other'])->financialCycles()->create([
+        'contribution_frequency_id' => $this->group->contributionFrequencies()->value('id'),
+        'name' => 'Theirs', 'cycle_number' => 1, 'start_date' => '2026-01-01', 'end_date' => '2026-12-31', 'status' => 'open',
+    ]);
+
+    $this->actingAs($this->chair)->putJson(route('contributions.update', $id), editPayload($this, ['financial_cycle_id' => $theirs->id]))
+        ->assertUnprocessable()->assertJsonValidationErrors('financial_cycle_id');
 });
