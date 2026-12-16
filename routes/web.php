@@ -226,6 +226,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::get('shares', [GroupShareController::class, 'index'])->name('shares.index');
         Route::post('shares', [GroupShareController::class, 'store'])->name('shares.store');
         Route::post('shares/{member_share_transaction}/adjustments', [ShareAdjustmentController::class, 'store'])->name('shares.adjustments.store');
+        Route::post('shares/{member_share_transaction}/undo-return', [ShareAdjustmentController::class, 'undoReturn'])->name('shares.undo-return');
 
         Route::get('share-outs', [ShareOutController::class, 'index'])->name('share-outs.index');
         Route::post('share-outs', [ShareOutController::class, 'store'])->name('share-outs.store');

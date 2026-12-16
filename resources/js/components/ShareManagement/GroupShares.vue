@@ -62,6 +62,7 @@
                                 <button @click="openAdjust(item, 'return')" class="btn btn-secondary" title="Return shares"><i class="bi bi-box-arrow-up"></i></button>
                                 <button @click="openAdjust(item, 'reversal')" class="btn btn-danger" title="Reverse a wrong entry"><i class="bi bi-arrow-counterclockwise"></i></button>
                             </div>
+                            <button v-if="item.can_undo_return" @click="undoing = item" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-90deg-left"></i> Undo return</button>
                         </td>
                     </tr>
                     <tr v-if="!items.length">
@@ -73,6 +74,12 @@
         <div v-if="meta.total" class="card-footer">
             <Pagination :meta="meta" @change="load" />
         </div>
+
+        <ConfirmModal v-if="undoing" @close="undoing = null">
+            <template v-slot:header><h4>Undo return {{ undoing.transaction_number }}</h4></template>
+            <template v-slot:body>{{ undoing.member.name }} will hold these {{ undoing.shares }} shares again, and the money recorded as paid out is removed. Only do this if the money was not actually given back.</template>
+            <template v-slot:footer><button @click="undoReturn" class="btn btn-primary">Undo return</button></template>
+        </ConfirmModal>
 
         <ImportModal v-if="importModal" title="Import member shares" :template-url="`${base}/import/template`" :upload-url="`${base}/import`" :group-id="groupId"
             :columns="importColumns" note="The member is identified by phone number and must already be an active member of this group. Each row is recorded as an approved purchase: shares = amount ÷ the group's current share price, in the month of the transaction date. A member can buy at most the group's maximum shares in a month; the rest of a row moves to the next month. Up to 500 rows per file."
@@ -161,6 +168,7 @@ export default {
             errors: {},
             form: {},
             adjusting: null,
+            undoing: null,
             adjustment: {},
             paymentMethods: [],
             today: "",
@@ -229,6 +237,20 @@ export default {
                 })
                 .catch(this.handleError)
                 .finally(() => (this.saving = false));
+        },
+
+        undoReturn() {
+            const item = this.undoing;
+
+            this.undoing = null;
+
+            axios
+                .post(`${this.base}/${item.id}/undo-return`)
+                .then((response) => {
+                    this.$toast.success(response.data.message);
+                    this.load(this.meta.current_page);
+                })
+                .catch((error) => this.$toast.error(error.response?.data?.message ?? "Something went wrong. Please try again."));
         },
 
         openAddModal() {

@@ -28,6 +28,7 @@ class MemberShareTransactionResource extends JsonResource
                 array_key_exists('adjusted_shares', $this->resource->getAttributes()),
                 fn () => $this->transaction_type === MemberShareTransaction::PURCHASE ? $this->number_of_shares - (int) $this->adjusted_shares : 0,
             ),
+            'can_undo_return' => $this->transaction_type === MemberShareTransaction::RETURN && $this->status === 'approved' && $this->member_share_out_id === null,
             'reason' => $this->reason,
             'price_per_share' => (float) $this->price_per_share,
             'total_amount' => (float) $this->total_amount,
