@@ -3,11 +3,14 @@
 namespace App\Http\Controllers\PaymentManagement;
 
 use App\Actions\PaymentManagement\ManageFinancialCycle;
+use App\Actions\PaymentManagement\MoveContributions;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PaymentManagement\Concerns\ResolvesPaymentGroup;
+use App\Http\Requests\PaymentManagement\MoveContributionsRequest;
 use App\Http\Requests\PaymentManagement\StoreFinancialCycleRequest;
 use App\Http\Requests\PaymentManagement\UpdateFinancialCycleRequest;
 use App\Http\Resources\PaymentManagement\FinancialCycleResource;
+use App\Models\PaymentManagement\Contribution;
 use App\Models\PaymentManagement\FinancialCycle;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -44,7 +47,10 @@ class FinancialCycleController extends Controller
 
         return FinancialCycleResource::collection($cycles)->additional([
             'can_manage' => $this->canManagePayments($group),
-            'options' => ['frequencies' => $this->options($group->contributionFrequencies()->where('is_active', true)->orderBy('display_order')->orderBy('id'))],
+            'options' => [
+                'frequencies' => $this->options($group->contributionFrequencies()->where('is_active', true)->orderBy('display_order')->orderBy('id')),
+                'move_targets' => $this->options($group->financialCycles()->where('status', '!=', 'closed')->orderByDesc('start_date')),
+            ],
         ])->response();
     }
 
@@ -90,6 +96,43 @@ class FinancialCycleController extends Controller
         Gate::authorize('managePayments', $financialCycle->group);
 
         return $this->change(fn () => $cycles->close($financialCycle, $request->user()), $financialCycle, 'Cycle closed.');
+    }
+
+    /**
+     * The contributions that would move from this cycle to the chosen one.
+     */
+    public function movable(MoveContributionsRequest $request, FinancialCycle $financialCycle, MoveContributions $move): JsonResponse
+    {
+        try {
+            $move->ensureCanMove($financialCycle, $request->target());
+        } catch (InvalidArgumentException $exception) {
+            return $this->failure($exception->getMessage());
+        }
+
+        $contributions = $move->candidates($financialCycle, $request->date('paid_from'))
+            ->with(['groupMember:id,name', 'contributionItems:id,contribution_id,period_start'])
+            ->get();
+
+        return response()->json(['data' => $contributions->map(fn (Contribution $contribution) => [
+            'id' => $contribution->id,
+            'contribution_number' => $contribution->contribution_number,
+            'member' => $contribution->groupMember->name,
+            'contribution_date' => $contribution->contribution_date->toDateString(),
+            'period' => ($contribution->contributionItems->first()?->period_start ?? $contribution->contribution_date)->format('Y-m'),
+            'total_amount' => (float) $contribution->total_amount,
+            'status' => $contribution->status,
+        ])]);
+    }
+
+    public function move(MoveContributionsRequest $request, FinancialCycle $financialCycle, MoveContributions $move): JsonResponse
+    {
+        try {
+            $moved = $move->handle($financialCycle, $request->target(), only: $request->validated('contribution_ids'));
+        } catch (InvalidArgumentException $exception) {
+            return $this->failure($exception->getMessage());
+        }
+
+        return response()->json(['success' => true, 'message' => "Moved {$moved['contributions']} contribution(s) and {$moved['shares']} share record(s)."]);
     }
 
     private function change(Closure $change, FinancialCycle $cycle, string $message): JsonResponse

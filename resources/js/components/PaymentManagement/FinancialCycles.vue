@@ -24,6 +24,7 @@
                                 <button v-if="item.status === 'closed'" @click="change(item, 'open')" class="btn btn-success" title="Reopen"><i class="bi bi-unlock"></i></button>
                                 <button v-if="item.status === 'open'" @click="change(item, 'close')" class="btn btn-warning" title="Close"><i class="bi bi-lock"></i></button>
                                 <button v-if="item.status !== 'closed'" @click="openForm({ ...item })" class="btn btn-secondary" title="Edit"><i class="bi bi-pencil"></i></button>
+                                <button @click="openMove(item)" class="btn btn-info" title="Move contributions"><i class="bi bi-arrow-left-right"></i></button>
                                 <button @click="deleting = item" class="btn btn-danger" title="Delete"><i class="bi bi-trash"></i></button>
                             </div>
                         </td>
@@ -39,6 +40,38 @@
             <template v-slot:body>Delete "{{ deleting.name }}"? Only a cycle with no contributions, shares, loans or other records can be deleted. Otherwise close it.</template>
             <template v-slot:footer><button @click="destroy" class="btn btn-danger">Delete</button></template>
         </ConfirmModal>
+
+        <LargeModal v-if="moving" @close="moving = null">
+            <template v-slot:header><h4>Move contributions from {{ moving.name }}</h4></template>
+            <template v-slot:body>
+                <p class="text-muted small">The chosen contributions, with the shares they bought, move to another cycle. Amounts, months, dates and cash records stay the same. A cycle with an approved or posted share out must have it withdrawn or reversed first.</p>
+                <div class="row">
+                    <div class="col-md-6"><BaseSelect v-model="move.target_cycle_id" label="Move to" :options="moveTargets" :error="errors.target_cycle_id?.[0]" /></div>
+                    <div class="col-md-6"><DatePicker v-model="move.paid_from" label="Paid on or after (optional)" :error="errors.paid_from?.[0]" /></div>
+                </div>
+                <div v-if="moveError" class="alert alert-danger py-2 mb-0">{{ moveError }}</div>
+                <div v-else-if="movable && !movable.length" class="text-muted text-center py-3">There are no contributions to move.</div>
+                <table v-else-if="movable" class="table table-sm table-striped mb-0 align-middle">
+                    <thead>
+                        <tr><th style="width: 1%"><input type="checkbox" class="form-check-input" :checked="selected.length === movable.length" @change="toggleAll" title="Select all" /></th><th>Number</th><th>Member</th><th>Month</th><th>Date paid</th><th class="text-end">Total</th><th>Status</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="row in movable" :key="row.id">
+                            <td><input type="checkbox" class="form-check-input" :value="row.id" v-model="selected" /></td>
+                            <td>{{ row.contribution_number }}</td>
+                            <td>{{ row.member }}</td>
+                            <td>{{ row.period }}</td>
+                            <td>{{ row.contribution_date }}</td>
+                            <td class="text-end">{{ money(row.total_amount) }}</td>
+                            <td><StatusBadge :status="row.status" /></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </template>
+            <template v-slot:footer>
+                <button @click="moveContributions" class="btn btn-primary" :disabled="saving || !selected.length">Move {{ selected.length }} contribution(s)</button>
+            </template>
+        </LargeModal>
 
         <LargeModal v-if="formModal" @close="closeModal">
             <template v-slot:header><h4>{{ form.id ? "Edit cycle" : "Add cycle" }}</h4></template>
@@ -64,10 +97,89 @@ export default {
     mixins: [paymentPage],
 
     data() {
-        return { endpoint: "/financial-cycles", deleting: null };
+        return { endpoint: "/financial-cycles", deleting: null, moving: null, move: {}, movable: null, selected: [], moveError: "" };
+    },
+
+    computed: {
+        moveTargets() {
+            return (this.options.move_targets ?? []).filter((target) => target.value !== this.moving?.id);
+        },
+    },
+
+    watch: {
+        "move.target_cycle_id": "preview",
+        "move.paid_from": "preview",
     },
 
     methods: {
+        openMove(item) {
+            this.moving = item;
+            this.move = { target_cycle_id: "", paid_from: "" };
+            this.errors = {};
+            this.resetPreview();
+        },
+
+        resetPreview() {
+            this.movable = null;
+            this.selected = [];
+            this.moveError = "";
+        },
+
+        preview() {
+            this.resetPreview();
+
+            const cycle = this.moving;
+            const { target_cycle_id, paid_from } = this.move;
+
+            if (!cycle || !target_cycle_id) {
+                return;
+            }
+
+            // Only the answer to the latest choice is shown.
+            const isStale = () => this.moving !== cycle || this.move.target_cycle_id !== target_cycle_id || this.move.paid_from !== paid_from;
+
+            axios
+                .get(`${this.endpoint}/${cycle.id}/move-contributions`, { params: { group_id: this.groupId, target_cycle_id, paid_from } })
+                .then((response) => {
+                    if (isStale()) {
+                        return;
+                    }
+
+                    this.movable = response.data.data;
+                    this.selected = this.movable.map((row) => row.id);
+                })
+                .catch((error) => {
+                    if (isStale()) {
+                        return;
+                    }
+
+                    if (error.response?.data?.error) {
+                        this.moveError = error.response.data.error;
+                        return;
+                    }
+
+                    this.handleError(error);
+                });
+        },
+
+        toggleAll(event) {
+            this.selected = event.target.checked ? this.movable.map((row) => row.id) : [];
+        },
+
+        moveContributions() {
+            this.saving = true;
+
+            axios
+                .post(`${this.endpoint}/${this.moving.id}/move-contributions`, { group_id: this.groupId, target_cycle_id: this.move.target_cycle_id, contribution_ids: this.selected })
+                .then((response) => {
+                    this.moving = null;
+                    this.$toast.success(response.data.message);
+                    this.load(this.meta.current_page);
+                })
+                .catch(this.handleError)
+                .finally(() => (this.saving = false));
+        },
+
         change(item, action) {
             this.act(axios.patch(`${this.endpoint}/${item.id}/${action}`));
         },

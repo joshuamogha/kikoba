@@ -117,6 +117,8 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::resource('financial-cycles', FinancialCycleController::class)->only(['index', 'store', 'update', 'destroy']);
     Route::patch('financial-cycles/{financial_cycle}/open', [FinancialCycleController::class, 'open'])->name('financial-cycles.open');
     Route::patch('financial-cycles/{financial_cycle}/close', [FinancialCycleController::class, 'close'])->name('financial-cycles.close');
+    Route::get('financial-cycles/{financial_cycle}/move-contributions', [FinancialCycleController::class, 'movable'])->name('financial-cycles.movable');
+    Route::post('financial-cycles/{financial_cycle}/move-contributions', [FinancialCycleController::class, 'move'])->name('financial-cycles.move');
 
     Route::resource('group-funds', GroupFundController::class)->only(['index', 'store', 'update']);
 
