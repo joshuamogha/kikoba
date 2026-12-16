@@ -16,6 +16,7 @@ class DeleteContribution
     public function handle(Contribution $contribution): void
     {
         throw_if($contribution->shareTransactions()->exists(), InvalidArgumentException::class, UpdateContribution::SHARE_LINKED_MESSAGE);
+        throw_if($contribution->isInClosedCycle(), InvalidArgumentException::class, UpdateContribution::CLOSED_CYCLE_MESSAGE);
 
         DB::transaction(function () use ($contribution): void {
             $contribution->paymentTransactions()->delete();

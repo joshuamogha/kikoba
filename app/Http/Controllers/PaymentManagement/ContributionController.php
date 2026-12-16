@@ -35,7 +35,7 @@ class ContributionController extends Controller
     use ResolvesPaymentGroup;
 
     private const RELATIONS = [
-        'groupMember', 'paymentMethod', 'contributionItems.groupFund', 'financialCycle:id,name', 'receiver:id,name', 'approver:id,name',
+        'groupMember', 'paymentMethod', 'contributionItems.groupFund', 'financialCycle:id,name,status', 'receiver:id,name', 'approver:id,name',
         'paymentTransactions:id,reference_type,reference_id,transaction_number', 'shareTransactions:id,contribution_id,transaction_number,number_of_shares',
     ];
 

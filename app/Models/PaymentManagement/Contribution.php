@@ -36,6 +36,14 @@ class Contribution extends Model
     }
 
     /**
+     * Whether the contribution belongs to a closed cycle, whose contributions can no longer be edited or deleted.
+     */
+    public function isInClosedCycle(): bool
+    {
+        return $this->financialCycle?->status === 'closed';
+    }
+
+    /**
      * @return BelongsTo<FinancialCycle, $this>
      */
     public function financialCycle(): BelongsTo

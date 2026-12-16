@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\PaymentManagement\UpdateContribution;
 use App\Models\PaymentManagement\Contribution;
 use App\Models\PaymentManagement\PaymentTransaction;
 use App\Models\UserManagement\User;
@@ -179,4 +180,26 @@ test('a contribution that records a share purchase is viewed here but changed on
     $this->actingAs($this->chair)->deleteJson(route('contributions.destroy', $id))->assertUnprocessable();
 
     $this->assertDatabaseHas('contributions', ['id' => $id]);
+});
+
+test('a contribution cannot be edited or deleted when its cycle is closed, or moved into a closed cycle', function () {
+    $id = payFor($this, $this->plainMember, '2026-02', 20000);
+    $lastYear = $this->group->financialCycles()->where('name', 'Cycle 2025')->first();
+    $lastYear->update(['status' => 'closed']);
+    $contribution = Contribution::query()->findOrFail($id);
+
+    $this->actingAs($this->chair)->putJson(route('contributions.update', $id), editPayload($this, ['period' => '2025-12']))
+        ->assertUnprocessable()->assertJsonPath('error', UpdateContribution::CLOSED_CYCLE_MESSAGE);
+    expect($contribution->fresh()->financial_cycle_id)->toBe($contribution->financial_cycle_id)
+        ->and((float) $contribution->fresh()->total_amount)->toBe(20000.0);
+
+    $contribution->financialCycle->update(['status' => 'closed']);
+
+    $this->actingAs($this->chair)->getJson(route('contributions.show', $id))->assertOk()
+        ->assertJsonPath('data.editable', false);
+    $this->actingAs($this->chair)->putJson(route('contributions.update', $id), editPayload($this))
+        ->assertUnprocessable()->assertJsonPath('error', UpdateContribution::CLOSED_CYCLE_MESSAGE);
+    $this->actingAs($this->chair)->deleteJson(route('contributions.destroy', $id))
+        ->assertUnprocessable()->assertJsonPath('error', UpdateContribution::CLOSED_CYCLE_MESSAGE);
+    expect((float) $contribution->fresh()->total_amount)->toBe(20000.0);
 });

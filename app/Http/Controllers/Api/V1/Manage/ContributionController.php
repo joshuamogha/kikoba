@@ -31,7 +31,7 @@ class ContributionController extends Controller
 {
     use AnswersLeaders;
 
-    private const RELATIONS = ['groupMember', 'paymentMethod', 'contributionItems.groupFund', 'financialCycle:id,name', 'receiver:id,name', 'approver:id,name', 'shareTransactions:id,contribution_id'];
+    private const RELATIONS = ['groupMember', 'paymentMethod', 'contributionItems.groupFund', 'financialCycle:id,name,status', 'receiver:id,name', 'approver:id,name', 'shareTransactions:id,contribution_id'];
 
     public function index(Request $request, Group $group): AnonymousResourceCollection
     {
