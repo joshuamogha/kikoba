@@ -117,7 +117,7 @@ class ImportContributions
 
         $contribution = $group->contributions()->forceCreate([
             'group_id' => $group->id,
-            'financial_cycle_id' => $this->resolveCycle->handle($group, $period, $user->id)->id,
+            'financial_cycle_id' => $this->resolveCycle->forMonth($group, $period, $user->id)->id,
             'group_member_id' => $member->id,
             'contribution_number' => 'PENDING-'.uniqid(),
             'contribution_date' => $date->toDateString(),

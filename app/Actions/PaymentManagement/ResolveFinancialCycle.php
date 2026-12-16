@@ -16,9 +16,24 @@ class ResolveFinancialCycle
      */
     public function handle(Group $group, Carbon $date, int $userId): FinancialCycle
     {
+        return $this->resolve($group, $date, $date, $date, $userId);
+    }
+
+    /**
+     * The cycle for a month that is paid for (contributions and shares). A cycle may start or end in the middle of a month, so every
+     * cycle that covers any day of the month counts, with the same preference as above: a shared month goes to the open cycle.
+     */
+    public function forMonth(Group $group, Carbon $period, int $userId): FinancialCycle
+    {
+        return $this->resolve($group, $period->copy()->startOfMonth(), $period->copy()->endOfMonth(), $period, $userId);
+    }
+
+    private function resolve(Group $group, Carbon $from, Carbon $to, Carbon $date, int $userId): FinancialCycle
+    {
         $covering = $group->financialCycles()
-            ->whereDate('start_date', '<=', $date)
-            ->whereDate('end_date', '>=', $date)
+            ->whereDate('start_date', '<=', $to)
+            ->whereDate('end_date', '>=', $from)
+            ->orderBy('start_date')
             ->get();
 
         $existing = $covering->firstWhere('status', 'open') ?? $covering->firstWhere('status', 'draft') ?? $covering->first();

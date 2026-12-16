@@ -23,7 +23,7 @@ class RecordContribution
         return DB::transaction(function () use ($group, $user, $date, $period, $attributes, $items): Contribution {
             $contribution = $group->contributions()->create([
                 ...$attributes,
-                'financial_cycle_id' => $this->resolveCycle->handle($group, $period, $user->id)->id,
+                'financial_cycle_id' => $this->resolveCycle->forMonth($group, $period, $user->id)->id,
                 'contribution_number' => 'PENDING-'.uniqid(),
                 'total_amount' => collect($items)->sum('amount'),
                 'status' => 'pending',

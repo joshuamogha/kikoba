@@ -96,3 +96,15 @@ test('a group keeps one open cycle: old data goes to a closed cycle and a draft 
         ->and(resolveCycleFor($this, '2026-06-01')->id)->toBe($open->id)
         ->and($this->group->financialCycles()->where('status', 'open')->count())->toBe(1);
 });
+
+test('a month shared by two cycles goes to the open one, while an exact date stays in the cycle that covers it', function () {
+    $old = makeCycle($this, 'Cycle 2026', '2026-01-01', '2026-12-05', 'closed');
+    $new = makeCycle($this, 'Cycle 2027', '2026-12-16', '2027-12-31', 'open');
+    $resolver = app(ResolveFinancialCycle::class);
+    $month = fn (string $date) => $resolver->forMonth($this->group, Carbon::parse($date), $this->chair->id)->id;
+
+    expect($month('2026-12-01'))->toBe($new->id)
+        ->and($month('2026-11-01'))->toBe($old->id)
+        ->and(resolveCycleFor($this, '2026-12-01')->id)->toBe($old->id)
+        ->and($this->group->financialCycles()->count())->toBe(2);
+});

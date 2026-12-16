@@ -75,7 +75,7 @@ class RecordSharePurchase
 
             foreach ($allocations as ['period' => $period, 'shares' => $count]) {
                 $attributes = [
-                    'financial_cycle_id' => $this->resolveCycle->handle($group, $period, $approver->id)->id,
+                    'financial_cycle_id' => $this->resolveCycle->forMonth($group, $period, $approver->id)->id,
                     'group_member_id' => $member->id,
                     'transaction_number' => 'PENDING-'.uniqid(),
                     'transaction_type' => 'purchase',
