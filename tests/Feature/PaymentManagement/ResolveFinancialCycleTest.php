@@ -1,6 +1,8 @@
 <?php
 
+use App\Actions\PaymentManagement\RecordContribution;
 use App\Actions\PaymentManagement\ResolveFinancialCycle;
+use App\Actions\PaymentManagement\UpdateContribution;
 use App\Models\ShareManagement\MemberShareTransaction;
 use App\Models\UserManagement\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -107,4 +109,24 @@ test('a month shared by two cycles goes to the open one, while an exact date sta
         ->and($month('2026-11-01'))->toBe($old->id)
         ->and(resolveCycleFor($this, '2026-12-01')->id)->toBe($old->id)
         ->and($this->group->financialCycles()->count())->toBe(2);
+});
+
+test('a new contribution goes to the open cycle even for an earlier month, and stays there when edited', function () {
+    makeCycle($this, 'Cycle 2026', '2026-01-01', '2026-12-05', 'closed');
+    $open = makeCycle($this, 'Cycle 2027', '2026-12-16', '2027-12-31', 'open');
+    $member = addMemberTo($this->group, User::factory()->create());
+    $items = [['group_fund_id' => createFundFor($this->group)->id, 'amount' => 10000]];
+    $month = Carbon::parse('2026-11-01');
+
+    $contribution = app(RecordContribution::class)->handle($this->group, $this->chair, Carbon::parse('2026-12-16'), $month, [
+        'group_member_id' => $member->id,
+        'payment_method_id' => $this->group->paymentMethods()->value('id'),
+        'contribution_date' => '2026-12-16',
+    ], $items);
+
+    expect($contribution->financial_cycle_id)->toBe($open->id);
+
+    app(UpdateContribution::class)->handle($contribution, $this->chair, $month, [], $items);
+
+    expect($contribution->fresh()->financial_cycle_id)->toBe($open->id);
 });

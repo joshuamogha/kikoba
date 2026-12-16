@@ -28,6 +28,15 @@ class ResolveFinancialCycle
         return $this->resolve($group, $period->copy()->startOfMonth(), $period->copy()->endOfMonth(), $period, $userId);
     }
 
+    /**
+     * The cycle a newly added contribution belongs to: the group's current (open) cycle, whatever month it pays for. Without an open
+     * cycle it falls back to the cycle of that month.
+     */
+    public function forNewContribution(Group $group, Carbon $period, int $userId): FinancialCycle
+    {
+        return $group->financialCycles()->where('status', 'open')->orderByDesc('start_date')->first() ?? $this->forMonth($group, $period, $userId);
+    }
+
     private function resolve(Group $group, Carbon $from, Carbon $to, Carbon $date, int $userId): FinancialCycle
     {
         $covering = $group->financialCycles()

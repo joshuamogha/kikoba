@@ -28,9 +28,13 @@ class UpdateContribution
         throw_if($contribution->shareTransactions()->exists(), InvalidArgumentException::class, self::SHARE_LINKED_MESSAGE);
 
         DB::transaction(function () use ($contribution, $user, $period, $attributes, $items): void {
+            $paidMonth = $contribution->contributionItems()->first()?->period_start;
+
             $contribution->update([
                 ...$attributes,
-                'financial_cycle_id' => $this->resolveCycle->forMonth($contribution->group, $period, $user->id)->id,
+                'financial_cycle_id' => $paidMonth?->isSameMonth($period)
+                    ? $contribution->financial_cycle_id
+                    : $this->resolveCycle->forMonth($contribution->group, $period, $user->id)->id,
                 'total_amount' => collect($items)->sum('amount'),
             ]);
 

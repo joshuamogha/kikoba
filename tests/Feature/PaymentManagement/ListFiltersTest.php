@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\PaymentManagement\Contribution;
 use App\Models\UserManagement\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -50,7 +51,8 @@ test('contributions can be filtered by member, month and financial cycle', funct
     payFor($this, $this->plainMember, '2026-02', 20000);
     payFor($this, $this->plainMember, '2026-03', 10000);
     payFor($this, $this->friendMember, '2026-02', 5000);
-    payFor($this, $this->plainMember, '2025-12', 7000, '2025-12-20');
+    $lastYear = payFor($this, $this->plainMember, '2025-12', 7000, '2025-12-20');
+    Contribution::query()->whereKey($lastYear)->update(['financial_cycle_id' => $this->group->financialCycles()->where('name', 'Cycle 2025')->value('id')]);
     $url = route('contributions.index', ['group_id' => $this->group->id]);
 
     $response = $this->actingAs($this->chair)->getJson($url)->assertJsonPath('meta.total', 4);

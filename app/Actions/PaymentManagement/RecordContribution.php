@@ -13,7 +13,7 @@ class RecordContribution
     public function __construct(private ResolveFinancialCycle $resolveCycle) {}
 
     /**
-     * Record one pending contribution: its funds, and the cycle of the month it pays for.
+     * Record one pending contribution: its funds, in the current cycle.
      *
      * @param  array<string, mixed>  $attributes
      * @param  array<int, array{group_fund_id: int|string, amount: int|float|string}>  $items
@@ -23,7 +23,7 @@ class RecordContribution
         return DB::transaction(function () use ($group, $user, $date, $period, $attributes, $items): Contribution {
             $contribution = $group->contributions()->create([
                 ...$attributes,
-                'financial_cycle_id' => $this->resolveCycle->forMonth($group, $period, $user->id)->id,
+                'financial_cycle_id' => $this->resolveCycle->forNewContribution($group, $period, $user->id)->id,
                 'contribution_number' => 'PENDING-'.uniqid(),
                 'total_amount' => collect($items)->sum('amount'),
                 'status' => 'pending',
