@@ -366,9 +366,7 @@
                 @if ($site->terms_url)
                     <a href="{{ $site->terms_url }}">Terms</a>
                 @endif
-                @if ($site->privacy_url)
-                    <a href="{{ $site->privacy_url }}">Privacy</a>
-                @endif
+                <a href="{{ $site->privacy_url ?: route('privacy-policy') }}">Privacy</a>
             </div>
         </div>
     </footer>

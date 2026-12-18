@@ -65,6 +65,7 @@ use App\Http\Controllers\UserManagement\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => view('landing'))->name('home');
+Route::get('privacy-policy', fn () => view('privacy-policy'))->name('privacy-policy');
 
 Route::middleware('guest')->group(function () {
     Route::get('login', [LoginController::class, 'create'])->name('login');

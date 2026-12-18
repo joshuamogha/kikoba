@@ -45,3 +45,14 @@ test('the create your group buttons lead to sign in, not to registration', funct
 
     expect($matches[1])->toHaveCount(2)->and(array_unique($matches[1]))->toBe([route('login')]);
 });
+
+test('the privacy policy page is public', function () {
+    $this->get(route('privacy-policy'))
+        ->assertOk()
+        ->assertSee('Privacy Policy')
+        ->assertSee('Your rights and choices');
+});
+
+test('the landing page footer links to the privacy policy unless a custom url is set', function () {
+    $this->get('/')->assertSee('href="'.route('privacy-policy').'"', false);
+});
