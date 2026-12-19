@@ -46,7 +46,7 @@
     <p>We may also disclose information if required by law or to protect the rights, safety and security of users or the service.</p>
 
     <h2>5. Data retention</h2>
-    <p>Financial records are kept while your group uses the app, because groups need a continuous and auditable history. Account information is kept while your account is active. When you ask us to delete your account, we delete or anonymise your personal information, except where records must be kept for legal reasons or because they form part of other members' group financial history.</p>
+    <p>Financial records are kept while your group uses the app, because groups need a continuous and auditable history. Account information is kept while your account is active. You can delete your account yourself in the app or on the website (see <a href="{{ route('delete-account') }}">how to delete your account</a>). When you do, we delete or anonymise your personal information, except where records must be kept for legal reasons or because they form part of other members' group financial history.</p>
 
     <h2>6. Security</h2>
     <p>Passwords are hashed, data is transmitted over HTTPS, and access is restricted by role. No system is completely secure, so please keep your password private and sign out of shared devices.</p>

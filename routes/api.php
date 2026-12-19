@@ -45,6 +45,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::middleware('phone.verified')->group(function () {
             Route::patch('me', [MeController::class, 'update'])->name('me.update');
             Route::post('me/password', [MeController::class, 'updatePassword'])->name('me.password');
+            Route::delete('me', [MeController::class, 'destroy'])->middleware('throttle:5,1')->name('me.destroy');
 
             Route::post('me/devices', [DeviceController::class, 'store'])->middleware('throttle:20,1')->name('me.devices.store');
             Route::delete('me/devices', [DeviceController::class, 'destroy'])->name('me.devices.destroy');

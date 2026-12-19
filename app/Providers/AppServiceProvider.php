@@ -39,7 +39,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Paginator::useBootstrapFive();
 
-        View::composer(['backend.*', 'auth.*', 'partials.*', 'landing', 'welcome', 'privacy-policy'], fn ($view) => $view->with('site', SiteSetting::current()));
+        View::composer(['backend.*', 'auth.*', 'partials.*', 'landing', 'welcome', 'privacy-policy', 'delete-account'], fn ($view) => $view->with('site', SiteSetting::current()));
 
         Gate::policy(Group::class, GroupPolicy::class);
 

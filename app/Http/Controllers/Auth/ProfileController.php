@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Actions\UserManagement\DeleteAccount;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\UpdatePasswordRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -60,5 +62,29 @@ class ProfileController extends Controller
         }
 
         return back()->with('status', 'We sent a verification link to '.$data['email'].'. Verify it so you can recover a forgotten password.');
+    }
+
+    /**
+     * Delete the account after the password is confirmed, and sign the person out.
+     */
+    public function destroy(Request $request, DeleteAccount $deleteAccount): RedirectResponse
+    {
+        $request->validateWithBag('deleteAccount', ['password' => ['required', 'string', 'current_password']], [
+            'password.current_password' => __('messages.password.current_wrong'),
+        ]);
+
+        $user = $request->user();
+
+        if (($reason = $deleteAccount->blockedReason($user)) !== null) {
+            return back()->withErrors(['delete' => $reason], 'deleteAccount');
+        }
+
+        $deleteAccount->handle($user);
+
+        Auth::guard('web')->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('home')->with('status', __('messages.account_delete.done'));
     }
 }

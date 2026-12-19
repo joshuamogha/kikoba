@@ -15,6 +15,11 @@ return [
         'phone_required' => 'Thibitisha namba yako ya simu kwanza.',
     ],
     'phone_format' => 'Weka namba sahihi ya simu ya Tanzania, mfano 0712345678 au +255712345678.',
+    'account_delete' => [
+        'platform_admin' => 'Akaunti ya msimamizi wa jukwaa haiwezi kufutwa. Mwombe msimamizi mwingine aondoe ufikiaji wako kwanza.',
+        'open_loan' => 'Bado una mkopo wa kulipa. Ulipe pamoja na kikundi chako, kisha ufute akaunti yako.',
+        'done' => 'Akaunti yako imefutwa.',
+    ],
     'password' => [
         'current_wrong' => 'Nenosiri la sasa si sahihi.',
         'different' => 'Chagua nenosiri ambalo hujalitumia sasa hivi.',

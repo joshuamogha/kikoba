@@ -72,7 +72,7 @@
           </form>
         </div>
       </div>
-      <div class="card">
+      <div class="card mb-3">
         <div class="card-header"><h3 class="card-title mb-0">My groups</h3></div>
         <div class="table-responsive">
           <table class="table align-middle mb-0">
@@ -97,6 +97,22 @@
               @endforelse
             </tbody>
           </table>
+        </div>
+      </div>
+      <div class="card border-danger">
+        <div class="card-header text-danger"><h3 class="card-title mb-0">Delete account</h3></div>
+        <div class="card-body">
+          <p class="small text-muted">Deleting your account removes your name, phone number, email and photo and signs you out everywhere. You also leave your groups. Your group keeps its financial records (contributions, shares, loans), but they no longer show who you are. This cannot be undone.</p>
+          @if ($errors->deleteAccount->any())
+            <div class="alert alert-danger small">{{ $errors->deleteAccount->first() }}</div>
+          @endif
+          <form method="POST" action="{{ route('profile.destroy') }}" onsubmit="return confirm('Delete your account permanently?')">
+            @csrf
+            @method('DELETE')
+            <label class="form-label small fw-semibold" for="delete_password">Enter your password to confirm</label>
+            <input id="delete_password" name="password" type="password" maxlength="255" autocomplete="current-password" required class="form-control mb-2" style="max-width: 320px">
+            <button type="submit" class="btn btn-danger btn-sm">Delete my account</button>
+          </form>
         </div>
       </div>
     </div>

@@ -18,6 +18,11 @@ return [
         'phone_required' => 'Verify your phone number first.',
     ],
     'phone_format' => 'Enter a valid Tanzanian mobile number, for example 0712345678 or +255712345678.',
+    'account_delete' => [
+        'platform_admin' => 'A platform administrator account cannot be deleted. Ask another administrator to remove your access first.',
+        'open_loan' => 'You still have a loan to repay. Repay it with your group, then delete your account.',
+        'done' => 'Your account has been deleted.',
+    ],
     'password' => [
         'current_wrong' => 'The current password is not correct.',
         'different' => 'Choose a password you have not used just now.',

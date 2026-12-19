@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\UserManagement\DeleteAccount;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\UpdatePasswordRequest;
 use App\Http\Requests\Api\V1\UpdateProfileRequest;
@@ -40,5 +41,25 @@ class MeController extends Controller
         $user->tokens()->whereKeyNot($user->currentAccessToken()->getKey())->delete();
 
         return response()->json(['message' => __('api.password_changed')]);
+    }
+
+    /**
+     * Delete the signed in person's account, after they confirm their password. Their phones are signed out.
+     */
+    public function destroy(Request $request, DeleteAccount $deleteAccount): JsonResponse
+    {
+        $request->validate(['password' => ['required', 'string', 'current_password:sanctum']], [
+            'password.current_password' => __('messages.password.current_wrong'),
+        ]);
+
+        $user = $request->user();
+
+        if (($reason = $deleteAccount->blockedReason($user)) !== null) {
+            return response()->json(['message' => $reason], 422);
+        }
+
+        $deleteAccount->handle($user);
+
+        return response()->json(['message' => __('messages.account_delete.done')]);
     }
 }

@@ -66,6 +66,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => view('landing'))->name('home');
 Route::get('privacy-policy', fn () => view('privacy-policy'))->name('privacy-policy');
+Route::get('delete-account', fn () => view('delete-account'))->name('delete-account');
 
 Route::middleware('guest')->group(function () {
     Route::get('login', [LoginController::class, 'create'])->name('login');
@@ -107,6 +108,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
 
     Route::get('profile', [ProfileController::class, 'show'])->name('profile.show');
     Route::post('profile/password', [ProfileController::class, 'updatePassword'])->middleware('throttle:6,1')->name('profile.password.update');
+    Route::delete('profile', [ProfileController::class, 'destroy'])->middleware('throttle:5,1')->name('profile.destroy');
 
     Route::get('share-outs', [ShareOutListController::class, 'index'])->name('share-outs.index');
     Route::get('member-share-outs', [MemberShareOutListController::class, 'index'])->name('member-share-outs.index');
